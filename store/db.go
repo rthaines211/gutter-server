@@ -139,6 +139,13 @@ func migrate(db *sql.DB) error {
 		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
+	CREATE TABLE IF NOT EXISTS ratings (
+		comic_id   TEXT PRIMARY KEY,
+		stars      INTEGER NOT NULL CHECK (stars BETWEEN 0 AND 5),
+		rated_at   INTEGER NOT NULL,
+		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+
 	CREATE TABLE IF NOT EXISTS queue_series (
 		queue_id  TEXT NOT NULL REFERENCES queues(id) ON DELETE CASCADE,
 		series_id TEXT NOT NULL,
