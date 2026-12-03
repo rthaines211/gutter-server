@@ -43,6 +43,7 @@ type SyncResponse struct {
 	QueueIDs    []string                  `json:"queue_ids"`
 	Arcs        []ArcResponse             `json:"arcs"`
 	ArcIDs      []string                  `json:"arc_ids"`
+	Ratings     []store.Rating            `json:"ratings"`
 }
 
 // ArcResponse is a story arc with its member issue ids, as returned by
@@ -228,6 +229,15 @@ func (s *Server) HandleSync(w http.ResponseWriter, r *http.Request) {
 		arcIDs = []string{}
 	}
 
+	ratings, err := s.Store.ListRatingsUpdatedSince(since)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	if ratings == nil {
+		ratings = []store.Rating{}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	json.NewEncoder(w).Encode(SyncResponse{
@@ -240,5 +250,6 @@ func (s *Server) HandleSync(w http.ResponseWriter, r *http.Request) {
 		QueueIDs:    queueIDs,
 		Arcs:        arcsOut,
 		ArcIDs:      arcIDs,
+		Ratings:     ratings,
 	})
 }
