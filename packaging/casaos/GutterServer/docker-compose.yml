@@ -29,7 +29,7 @@ services:
       ports:
         - container: "8081"
           description:
-            en_US: Status page, admin console and the API the Gutter app connects to
+            en_US: Status page, admin console and the API the SpinRack app connects to
       volumes:
         - container: /data
           description:
@@ -59,10 +59,10 @@ x-casaos:
   title:
     en_US: Gutter Server
   tagline:
-    en_US: Your comic library, served to the Gutter reader on iPad and iPhone
+    en_US: Your comic library, served to the SpinRack reader on iPad and iPhone
   description:
     en_US: |
-      Gutter Server is a self-hosted comic library server for the Gutter comic reader on iPad and iPhone.
+      Gutter Server is a self-hosted comic library server for the SpinRack comic reader on iPad and iPhone.
 
       **What it does:**
       - Scans a folder of CBZ/CBR comics laid out as one folder per series
@@ -70,7 +70,7 @@ x-casaos:
       - Serves an OPDS catalog and KOReader sync
       - Mounts your library read-only, so it never changes your files
 
-      Open the WebUI to watch the first scan, then add this server's address in the Gutter app.
+      Open the WebUI to watch the first scan, then add this server's address in the SpinRack app.
   tips:
     before_install:
       en_US: |
