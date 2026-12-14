@@ -395,24 +395,29 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		}
 	}
 
-	// Count removals
+	// Prune what's gone, but keep series under a folder we couldn't read:
+	// their files may still be there. An unreadable folder with no series in
+	// it (lost+found) doesn't stop pruning.
+	allSeries, listErr := st.ListSeries()
+	keepIDs := append([]string(nil), allIDs...)
+	allIDSet := make(map[string]bool, len(allIDs))
+	for _, id := range allIDs {
+		allIDSet[id] = true
+	}
 	removedCount := 0
-	if partial {
-		log.Printf("scanner: scan incomplete, not pruning")
-		if ss != nil {
-			ss.AddLog("WARN", "scan incomplete: kept series that couldn't be read")
+	for i := range allSeries {
+		s := &allSeries[i]
+		if allIDSet[s.ID] {
+			continue
 		}
-	} else {
-		allSeries, _ := st.ListSeries()
-		allIDSet := make(map[string]bool, len(allIDs))
-		for _, id := range allIDs {
-			allIDSet[id] = true
+		if partial && readsSkipped(st, s, skipped) {
+			keepIDs = append(keepIDs, s.ID)
+			continue
 		}
-		for _, s := range allSeries {
-			if !allIDSet[s.ID] {
-				removedCount++
-			}
-		}
+		removedCount++
+	}
+	if partial && ss != nil {
+		ss.AddLog("WARN", "scan incomplete: kept series that couldn't be read")
 	}
 
 	if ss != nil {
@@ -424,10 +429,10 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		ss.AddLog("DONE", fmt.Sprintf("scan complete · %d series · %d new · %d removed", len(allIDs), newCount, removedCount))
 	}
 
-	if partial {
-		return nil
+	if listErr != nil {
+		return nil // can't tell what's protected: prune nothing
 	}
-	return st.DeleteSeriesNotIn(allIDs)
+	return st.DeleteSeriesNotIn(keepIDs)
 }
 
 // naturalLess is the shared natural, case-insensitive order (issues and pages).

@@ -1287,6 +1287,31 @@ func TestScanUnreadableSubdirKeepsSeries(t *testing.T) {
 	}
 }
 
+// An unreadable folder with no series in it (lost+found on an ext4 mount)
+// must not stop deleted series from being pruned.
+func TestScanUnreadableEmptyDirStillPrunes(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	root := t.TempDir()
+	srv := scanNested(t, root, "A/a.cbz", "B/b.cbz")
+	lf := filepath.Join(root, "lost+found")
+	if err := os.Mkdir(lf, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(lf, 0755) })
+	os.RemoveAll(filepath.Join(root, "B"))
+
+	coverDir := filepath.Join(t.TempDir(), "covers")
+	os.MkdirAll(coverDir, 0755)
+	if err := ScanLibrary([]string{root}, srv.Store, coverDir, nil); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := srv.Store.ListSeries(); len(list) != 1 || list[0].ID != "a" {
+		t.Fatalf("want only series a after deleting B, got %+v", list)
+	}
+}
+
 func TestScanSymlinkedRootFindsSeries(t *testing.T) {
 	real := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(real, "Series"), 0755); err != nil {
