@@ -416,8 +416,12 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		}
 		removedCount++
 	}
-	if partial && ss != nil {
-		ss.AddLog("WARN", "scan incomplete: kept series that couldn't be read")
+	if kept := len(keepIDs) - len(allIDs); kept > 0 {
+		msg := fmt.Sprintf("scan incomplete: kept %d series under unreadable folders", kept)
+		log.Printf("scanner: %s", msg)
+		if ss != nil {
+			ss.AddLog("WARN", msg)
+		}
 	}
 
 	if ss != nil {
