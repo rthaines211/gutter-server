@@ -1,0 +1,53 @@
+package store
+
+import (
+	"path/filepath"
+	"strings"
+	"sync"
+)
+
+// ponytail: process-wide roots; pass roots explicitly if the store ever serves two libraries
+var (
+	rootsMu      sync.RWMutex
+	libraryRoots []string
+)
+
+// SetLibraryRoots replaces the registered library roots (stored cleaned).
+func SetLibraryRoots(roots []string) {
+	cleaned := make([]string, 0, len(roots))
+	for _, r := range roots {
+		cleaned = append(cleaned, filepath.Clean(r))
+	}
+	rootsMu.Lock()
+	libraryRoots = cleaned
+	rootsMu.Unlock()
+}
+
+// LibraryRoots returns a copy of the registered library roots.
+func LibraryRoots() []string {
+	rootsMu.RLock()
+	defer rootsMu.RUnlock()
+	return append([]string(nil), libraryRoots...)
+}
+
+// RootOf returns the longest registered root that is folderPath or a parent
+// of it. Separator-aware: "/a/b" is not a parent of "/a/bc".
+func RootOf(folderPath string) (string, bool) {
+	p := filepath.Clean(folderPath)
+	rootsMu.RLock()
+	defer rootsMu.RUnlock()
+	best, ok := "", false
+	for _, r := range libraryRoots {
+		if (p == r || strings.HasPrefix(p, strings.TrimSuffix(r, string(filepath.Separator))+string(filepath.Separator))) && (!ok || len(r) > len(best)) {
+			best, ok = r, true
+		}
+	}
+	return best, ok
+}
+
+// NestedSeries reports whether folderPath sits below an intermediate folder
+// rather than directly under its library root.
+func NestedSeries(folderPath string) bool {
+	root, ok := RootOf(folderPath)
+	return ok && filepath.Dir(filepath.Clean(folderPath)) != root
+}

@@ -31,6 +31,9 @@ func IssueDir(seriesFolder, issueID, filename string) string {
 	if err != nil || filepath.Base(rel) != filename || filepath.Dir(rel) == "." {
 		return seriesFolder
 	}
+	if root, ok := RootOf(seriesFolder); ok {
+		return filepath.Join(root, filepath.Dir(rel))
+	}
 	return filepath.Join(filepath.Dir(seriesFolder), filepath.Dir(rel))
 }
 
