@@ -34,19 +34,28 @@ import (
 
 func main() {
 	configPath := flag.String("config", "config.yaml", "path to config file")
-	bookmark := flag.String("bookmark", "", "macOS: file with bookmark data for the comics folder (sandboxed Mac app)")
+	var bookmarks stringList
+	flag.Var(&bookmarks, "bookmark", "macOS: file with bookmark data for a comics folder (repeat for each folder)")
 	flag.Parse()
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
 		log.Fatalf("failed to load config: %v", err)
 	}
-	if *bookmark != "" {
-		dir, err := macbridge.Open(*bookmark)
-		if err != nil {
-			log.Fatal(err)
+	if len(bookmarks) > 0 {
+		var dirs []string
+		for _, b := range bookmarks {
+			dir, err := macbridge.Open(b)
+			if err != nil {
+				log.Printf("macbridge: skipping %s: %v", b, err)
+				continue
+			}
+			dirs = append(dirs, dir)
 		}
-		cfg.ComicDirs = []string{dir}
+		if len(dirs) == 0 {
+			log.Fatal("macbridge: no bookmark could be resolved")
+		}
+		cfg.ComicDirs = dirs
 		// Launched by the Mac app: exit when it does (a crash or force quit
 		// would otherwise leave us holding the port; the sandbox stops the
 		// relaunched app from signalling an orphan).
@@ -62,6 +71,7 @@ func main() {
 	if err := cfg.Validate(); err != nil {
 		log.Fatal(err)
 	}
+	store.SetLibraryRoots(cfg.ComicDirs)
 	if cfg.AuthOff {
 		log.Printf("WARNING: auth is OFF (GUTTER_AUTH=off) — anyone who can reach this port can read and change your library")
 	}
