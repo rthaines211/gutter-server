@@ -88,6 +88,7 @@ func (s *Server) routes() []route {
 	return []route{
 		{"GET /{$}", s.HandleStatusPage},
 		{"GET /healthz", s.HandleHealthz},
+		{"GET /sources", s.HandleSources},
 		{"GET /browse", s.HandleBrowse},
 		// {"GET /search", s.HandleSearch}, // TODO: not yet implemented
 		{"GET /comics/{id}/download", s.HandleDownloadComic},
