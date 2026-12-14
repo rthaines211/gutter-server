@@ -541,7 +541,7 @@ func (s *Server) buildIssueList(series *store.Series) []IssueResponse {
 	}
 
 	// Fallback to filesystem
-	comics := listComics(series.FolderPath)
+	comics, _ := listComics(series.FolderPath) // display fallback: unreadable shows empty
 	sort.Strings(comics)
 
 	comicIDs := make([]string, 0, len(comics))

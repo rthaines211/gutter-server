@@ -1212,3 +1212,82 @@ func TestScanSymlinkedRootFindsSeries(t *testing.T) {
 		}
 	}
 }
+
+// scanAgain rescans roots into srv's store and returns the scan log.
+func scanAgain(t *testing.T, srv *Server, roots ...string) []string {
+	t.Helper()
+	ss := admin.NewScanState()
+	coverDir := filepath.Join(t.TempDir(), "covers")
+	os.MkdirAll(coverDir, 0755)
+	if err := ScanLibrary(roots, srv.Store, coverDir, ss); err != nil {
+		t.Fatalf("rescan: %v", err)
+	}
+	var log []string
+	for _, e := range ss.Snapshot().LogEntries {
+		log = append(log, e.Message)
+	}
+	return log
+}
+
+// I2: a folder WalkDir read but listComics couldn't must mark the scan
+// partial, not look empty and get its series pruned.
+func TestScanFailedFolderReadKeepsSeries(t *testing.T) {
+	root := t.TempDir()
+	srv := scanNested(t, root, "A/a.cbz", "B/b.cbz")
+	bad := filepath.Join(root, "A")
+	readComicDir = func(dir string) ([]os.DirEntry, error) {
+		if dir == bad {
+			return nil, fmt.Errorf("smb blip")
+		}
+		return os.ReadDir(dir)
+	}
+	t.Cleanup(func() { readComicDir = os.ReadDir })
+
+	log := scanAgain(t, srv, root)
+	if list, _ := srv.Store.ListSeries(); len(list) != 2 {
+		t.Fatalf("rescan: %d series, want 2 (failed read pruned A)", len(list))
+	}
+	if !strings.Contains(strings.Join(log, "\n"), "scan incomplete") {
+		t.Fatalf("scan log lacks \"scan incomplete\": %v", log)
+	}
+}
+
+// I1: on a partial scan a series with an unreadable folder (its primary or
+// a twin) keeps its folder_path and issue rows.
+func TestScanPartialLeavesTwinSeriesAlone(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	for _, unreadable := range []string{"Rook: Exodus (2024)", "Rook Exodus (2024)"} {
+		t.Run(unreadable, func(t *testing.T) {
+			root := t.TempDir()
+			srv := scanNested(t, root,
+				"Rook: Exodus (2024)/Rook 001.cbz", "Rook: Exodus (2024)/Rook 002.cbz", "Rook: Exodus (2024)/Rook 003.cbz",
+				"Rook Exodus (2024)/Rook 004.cbz")
+			id := slugify("Rook Exodus (2024)")
+			primary := filepath.Join(root, "Rook: Exodus (2024)")
+			before, err := srv.Store.GetSeries(id)
+			if err != nil || before.FolderPath != primary {
+				t.Fatalf("first scan: series = %+v, %v", before, err)
+			}
+			if issues, _ := srv.Store.ListIssues(id); len(issues) != 4 {
+				t.Fatalf("first scan: %d issues, want 4", len(issues))
+			}
+
+			dir := filepath.Join(root, unreadable)
+			if err := os.Chmod(dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.Chmod(dir, 0755) })
+			scanAgain(t, srv, root)
+
+			after, err := srv.Store.GetSeries(id)
+			if err != nil || after.FolderPath != primary {
+				t.Fatalf("partial scan re-pointed series: %+v, %v", after, err)
+			}
+			if issues, _ := srv.Store.ListIssues(id); len(issues) != 4 {
+				t.Fatalf("partial scan: %d issues, want 4", len(issues))
+			}
+		})
+	}
+}

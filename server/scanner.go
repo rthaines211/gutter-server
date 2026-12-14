@@ -99,6 +99,16 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 	// missing from entries, so pruning would delete rows for files that
 	// still exist.
 	partial := false
+	var skipped []string // folders that couldn't be read; their series are left alone
+	skip := func(dir string, err error) {
+		msg := fmt.Sprintf("skipping %s: %v", dir, err)
+		log.Printf("scanner: %s", msg)
+		if ss != nil {
+			ss.AddLog("WARN", msg)
+		}
+		partial = true
+		skipped = append(skipped, dir)
+	}
 
 	for _, root := range comicDirs {
 		if ss != nil {
@@ -125,12 +135,7 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 			rel, _ := filepath.Rel(resolved, walked)
 			dir := filepath.Join(root, rel)
 			if err != nil {
-				msg := fmt.Sprintf("skipping %s: %v", dir, err)
-				log.Printf("scanner: %s", msg)
-				if ss != nil {
-					ss.AddLog("WARN", msg)
-				}
-				partial = true
+				skip(dir, err)
 				return fs.SkipDir
 			}
 			if walked == resolved {
@@ -145,7 +150,11 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 			if strings.HasPrefix(d.Name(), ".") {
 				return fs.SkipDir
 			}
-			comics := listComics(dir)
+			comics, err := listComics(dir)
+			if err != nil {
+				skip(dir, err) // a failed read is not an empty folder
+				return nil
+			}
 			if len(comics) == 0 {
 				return nil
 			}
@@ -239,6 +248,15 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		// skipped forever and never retried — its files never change again.
 		existing, err := st.GetSeries(seriesID)
 		isNew := err != nil // store.ErrNotFound means new series
+		if !isNew && partial && readsSkipped(st, existing, skipped) {
+			// Part of this series couldn't be read: re-pointing it at the
+			// readable twin or replacing its issues would CASCADE away the
+			// matches of the issues we couldn't see. Leave it as it is.
+			if ss != nil {
+				ss.IncrScanned()
+			}
+			continue
+		}
 		if !isNew && existing.FolderPath != e.dir && strings.EqualFold(existing.FolderPath, e.dir) {
 			// Case-only drift (a case-insensitive volume kept the old
 			// spelling): carry every issue's rows to the disk spelling's ids
@@ -416,10 +434,13 @@ func oldestMtime(dir string, comics []string) time.Time {
 	return oldest
 }
 
-func listComics(dir string) []string {
-	entries, err := os.ReadDir(dir)
+// readComicDir is os.ReadDir; a var so a test can fail one folder's read.
+var readComicDir = os.ReadDir
+
+func listComics(dir string) ([]string, error) {
+	entries, err := readComicDir(dir)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var comics []string
 	for _, e := range entries {
@@ -433,7 +454,35 @@ func listComics(dir string) []string {
 			comics = append(comics, e.Name())
 		}
 	}
-	return comics
+	return comics, nil
+}
+
+// readsSkipped reports whether series s keeps its folder, or any issue's
+// folder, in or below one of the unreadable skipped folders.
+func readsSkipped(st *store.Store, s *store.Series, skipped []string) bool {
+	under := func(p string) bool {
+		p = strings.ToLower(filepath.Clean(p))
+		for _, d := range skipped {
+			d = strings.ToLower(filepath.Clean(d))
+			if p == d || strings.HasPrefix(p, d+string(filepath.Separator)) {
+				return true
+			}
+		}
+		return false
+	}
+	if under(s.FolderPath) {
+		return true
+	}
+	issues, err := st.ListIssues(s.ID)
+	if err != nil {
+		return true // can't tell: leave it alone
+	}
+	for _, iss := range issues {
+		if under(store.IssueDir(s.FolderPath, iss.ID, iss.Filename)) {
+			return true
+		}
+	}
+	return false
 }
 
 // extractMetadataAndCover opens comicPath once, parses series metadata from

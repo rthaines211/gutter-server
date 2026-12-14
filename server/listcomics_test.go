@@ -16,7 +16,7 @@ func TestListComicsSkipsDotfiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := listComics(dir); !reflect.DeepEqual(got, []string{"Saga #001.cbz"}) {
+	if got, _ := listComics(dir); !reflect.DeepEqual(got, []string{"Saga #001.cbz"}) {
 		t.Errorf("listComics = %q, want only the real comic", got)
 	}
 }
