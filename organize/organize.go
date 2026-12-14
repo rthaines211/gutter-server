@@ -190,6 +190,20 @@ func (o *Organizer) Plan() (*Plan, error) {
 			if ok && target.SeriesID != cm.SeriesID {
 				strays[im.IssueID] = true
 
+				// A move into a nested target would resolve to <root>/<basename>: flag it.
+				tgt, terr := o.St.GetSeries(target.SeriesID)
+				if terr != nil {
+					return nil, terr
+				}
+				if store.NestedSeries(tgt.FolderPath) {
+					ops = append(ops, Op{
+						Kind: OpFlag, SeriesID: cm.SeriesID, IssueID: im.IssueID,
+						Old:    folderName + "/" + iss.Filename,
+						Reason: store.NestedRefusal,
+					})
+					continue
+				}
+
 				targetFolder, tvol, terr := targetCanonicalFolder(o, target)
 				if terr != nil {
 					return nil, terr
@@ -281,6 +295,7 @@ func (o *Organizer) planCollectionFolder(cm store.SeriesMatch, templates map[str
 	if err != nil {
 		return nil, err
 	}
+	// ponytail: rename/organize assume depth-1 folders; skip nested until supported
 	if store.NestedSeries(series.FolderPath) {
 		return nil, nil
 	}
