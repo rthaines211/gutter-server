@@ -61,6 +61,8 @@ func TestSourcesReportsState(t *testing.T) {
 func TestSourcesOfflineRoot(t *testing.T) {
 	srv := newTestServer(t)
 	srv.ComicDirs = []string{"/nonexistent-root"}
+	store.SetLibraryRoots(nil) // exercise the ComicDirs fallback whatever ran before
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
 	got := getSources(t, srv)
 	if len(got) != 1 || got[0].Online || got[0].Writable {
 		t.Fatalf("want one offline unwritable source, got %+v", got)
