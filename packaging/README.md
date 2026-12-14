@@ -10,6 +10,23 @@ Listings for the self-hosting app catalogs. Nothing here changes the server.
 
 `packaging/icon.png` (512 px) and `packaging/icon.svg` are the listing icon.
 
+## Names
+
+The server shows as **LCS: Local Comic Server** in every listing. The ids
+stay as they were, so existing installs and the CasaOS store submission keep
+working: the container and formula name `gutter-server`, the image
+`ghcr.io/rthaines211/gutter-server`, the CasaOS id `app.getgutter.server` and
+folder `GutterServer`, and the `GUTTER_*` variables. A copy of this folder's
+text changes nothing in a store until it is sent there again.
+
+Ways to offer the new name later without breaking anyone, if wanted:
+
+- Homebrew: add `Aliases/lcs` (a symlink to `../Formula/gutter-server.rb`) in
+  the tap, so `brew install rthaines211/tap/lcs` also works.
+- Docker: push each release to a second name such as
+  `ghcr.io/rthaines211/lcs` as well as the old one, by listing both under
+  `images:` in `.github/workflows/ci.yml`.
+
 ## Unraid Community Applications
 
 CA reads the repo directly, which is why `ca_profile.xml` (required) and

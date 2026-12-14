@@ -296,7 +296,7 @@ func main() {
 	}
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
-	log.Printf("gutter starting on %s", addr)
+	log.Printf("LCS (gutter) starting on %s", addr)
 	log.Printf("serving comics from: %v", cfg.ComicDirs)
 
 	httpServer := &http.Server{

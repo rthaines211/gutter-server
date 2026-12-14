@@ -8,17 +8,17 @@
   <Privileged>false</Privileged>
   <Icon>https://raw.githubusercontent.com/rthaines211/gutter-server/main/packaging/icon.png</Icon>
   <WebUI>http://[IP]:[PORT:8081]</WebUI>
-  <Overview>Self-hosted comic library server for the SpinRack comic reader on iPad and iPhone.&#xD;
+  <Overview>LCS: Local Comic Server. A self-hosted comic library server for the SpinRack comic reader on iPad and iPhone.&#xD;
 &#xD;
 Point it at a folder of CBZ/CBR comics laid out as one folder per series. It scans them, serves pages and covers, and syncs reading progress between your devices. It also serves an OPDS catalog and KOReader sync.&#xD;
 &#xD;
-Set a password before the first start. Your library is mounted read-only by default, so Gutter Server never changes your files. Open the WebUI to watch the first scan, then add http://[your server]:8081 in the SpinRack app.</Overview>
+Set a password before the first start. Your library is mounted read-only by default, so LCS never changes your files. Open the WebUI to watch the first scan, then add http://[your server]:8081 in the SpinRack app.</Overview>
   <Support>https://github.com/rthaines211/gutter-server/issues</Support>
   <Project>https://github.com/rthaines211/gutter-server</Project>
   <TemplateURL>https://raw.githubusercontent.com/rthaines211/gutter-server/main/templates/gutter-server.xml</TemplateURL>
   <ReadMe>https://raw.githubusercontent.com/rthaines211/gutter-server/main/README.md</ReadMe>
   <Category>MediaServer:Books Network:Web</Category>
-  <ExtraSearchTerms>comics comic cbz cbr reader ipad opds koreader gutter spinrack</ExtraSearchTerms>
+  <ExtraSearchTerms>comics comic cbz cbr reader ipad opds koreader gutter spinrack lcs local comic server</ExtraSearchTerms>
   <Changes>First Community Applications release.</Changes>
   <License>AGPL-3.0</License>
   <Config Name="WebUI" Target="8081" Default="8081" Mode="tcp" Description="Web status page, admin console and the API the SpinRack app talks to." Type="Port" Display="always" Required="true" Mask="false">8081</Config>

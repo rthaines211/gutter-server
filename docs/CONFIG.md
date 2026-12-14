@@ -1,6 +1,8 @@
 # Configuration
 
-Gutter works with just `GUTTER_PASSWORD` set. Everything else is optional.
+LCS works with just `GUTTER_PASSWORD` set. Everything else is optional. The
+settings keep their `GUTTER_` names from before the server was renamed, so
+existing installs keep working.
 
 The config file `/data/config.yaml` is optional. If you save settings in the
 admin console (`/_admin/`) it creates the file (mode 0600). Environment
@@ -55,11 +57,11 @@ page with progress until the scan finishes.
 
 ## Metadata
 
-Gutter reads ComicInfo.xml from your files. Matching and enrichment need your
+LCS reads ComicInfo.xml from your files. Matching and enrichment need your
 own ComicVine dump (`localcv_db_path`); Metron, GCD and a ComicVine API key
-only add to it. Gutter does not ship a dump.
+only add to it. LCS does not ship a dump.
 
-## Letting Gutter write to your files
+## Letting LCS write to your files
 
 Writeback is off by default, and the library is mounted read-only (`:ro` in
 `compose.yaml`). To turn it on, do both:
@@ -71,7 +73,7 @@ Writeback is off by default, and the library is mounted read-only (`:ro` in
 On a read-only mount writeback stays off whatever the setting says.
 
 What it writes: a ComicInfo.xml inside each changed comic file. It writes when
-metadata changes in Gutter, which covers both matched metadata (matching and
+metadata changes in LCS, which covers both matched metadata (matching and
 enrichment, which need your `localcv` dump) and edits made in the app's
 metadata editor (no dump needed). Edits made while writeback is off are queued
 and written once it is on.
@@ -93,7 +95,7 @@ example `ghcr.io/rthaines211/gutter-server:0.2.0`) instead of `latest`.
 
 ## Backups
 
-Everything Gutter keeps is in the `/data` directory (`./data` in the compose
+Everything LCS keeps is in the `/data` directory (`./data` in the compose
 file). Stop the container before copying it (`docker compose stop`), and never
 open the live database from the host: SQLite in WAL mode can be corrupted that
 way.

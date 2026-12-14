@@ -1,4 +1,4 @@
-// Command pushwatch runs on the host Mac from launchd and pushes "gutter
+// Command pushwatch runs on the host Mac from launchd and pushes "LCS
 // is down" when /healthz keeps failing — the one alert the server can't send
 // itself. One tick per run; launchd supplies the interval.
 package main

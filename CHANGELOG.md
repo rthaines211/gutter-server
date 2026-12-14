@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Renamed
+
+- **Gutter Server is now LCS: Local Comic Server.** The status page, the
+  admin console, the OPDS catalog title, the browser sign-in prompt and the
+  docs say LCS. Nothing you set up changes: the Docker image
+  (`ghcr.io/rthaines211/gutter-server`), the Homebrew formula
+  (`gutter-server`), the binary, `config.yaml`, the database file and every
+  `GUTTER_*` variable keep their names. A browser may ask for the password
+  once, because the sign-in prompt's name changed. KOReader now shows
+  progress from the app as coming from "SpinRack".
+
 ## v0.2.0
 
 Upgrading from v0.1.0 needs no config changes. See [Upgrading](#upgrading-from-v010) below.

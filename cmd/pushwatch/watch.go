@@ -21,7 +21,7 @@ type State struct {
 func Step(s State, healthy bool, detail string) (State, *push.Notification) {
 	if healthy {
 		if s.Alerted {
-			return State{}, &push.Notification{Title: "gutter is back"}
+			return State{}, &push.Notification{Title: "LCS is back"}
 		}
 		return State{}, nil
 	}
@@ -32,7 +32,7 @@ func Step(s State, healthy bool, detail string) (State, *push.Notification) {
 		if len(body) > 200 {
 			body = body[:200]
 		}
-		return s, &push.Notification{Title: "gutter is down", Body: string(body)}
+		return s, &push.Notification{Title: "LCS is down", Body: string(body)}
 	}
 	return s, nil
 }

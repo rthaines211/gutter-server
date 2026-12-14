@@ -1,5 +1,5 @@
 class GutterServer < Formula
-  desc "Self-hosted comic library server for the Gutter reader"
+  desc "LCS: Local Comic Server, a self-hosted server for the SpinRack reader"
   homepage "https://github.com/rthaines211/gutter-server"
   url "https://github.com/rthaines211/gutter-server/archive/refs/tags/v0.1.0.tar.gz"
   sha256 "8683299b4bd9ed8cdaaa82458568a41348840b93d17b294395ccef08864f7d11"
@@ -30,7 +30,7 @@ class GutterServer < Formula
     system "go", "build", *std_go_args(ldflags:, output: bin/"gutter-server"), "."
 
     (buildpath/"gutter-server.yaml").write <<~YAML
-      # Gutter Server config for Homebrew. Edit, then: brew services restart gutter-server
+      # LCS (Local Comic Server) config for Homebrew. Edit, then: brew services restart gutter-server
       port: 8081
 
       # The folder that holds one folder per series, CBZ/CBR files inside.
@@ -57,7 +57,7 @@ class GutterServer < Formula
         set comic_dirs to your comics folder, and uncomment password.
       The server refuses to start without a password.
 
-      Then open http://localhost:8081 and add http://<this Mac>:8081 in Gutter.
+      Then open http://localhost:8081 and add http://<this Mac>:8081 in SpinRack.
       Every config key is listed in #{opt_pkgshare}/config.example.yaml.
 
       Chapter detection reads page text with tesseract: brew install tesseract

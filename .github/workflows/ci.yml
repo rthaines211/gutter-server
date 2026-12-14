@@ -82,6 +82,9 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+          labels: |
+            org.opencontainers.image.title=LCS: Local Comic Server
+            org.opencontainers.image.description=Self-hosted comic library server for the SpinRack reader (formerly Gutter Server)
       - uses: docker/build-push-action@v6
         with:
           context: .

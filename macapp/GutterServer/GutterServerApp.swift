@@ -7,7 +7,7 @@ struct GutterServerApp: App {
     @ObservedObject private var server = Server.shared
 
     var body: some Scene {
-        MenuBarExtra("Gutter Server", systemImage: server.state == .stopped ? "books.vertical" : "books.vertical.fill") {
+        MenuBarExtra("LCS: Local Comic Server", systemImage: server.state == .stopped ? "books.vertical" : "books.vertical.fill") {
             MenuContent().environmentObject(server)
         }
         Settings {
@@ -36,7 +36,7 @@ struct MenuContent: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Text("Gutter Server: \(server.state.rawValue)")
+        Text("LCS: \(server.state.rawValue)")
         if !server.detail.isEmpty { Text(server.detail) }
         if server.state != .stopped {
             Section("Copy server address") {
@@ -63,7 +63,7 @@ struct MenuContent: View {
             openSettings()
         }.keyboardShortcut(",")
         Divider()
-        Button("Quit Gutter Server") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        Button("Quit LCS") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 }
 
@@ -84,7 +84,7 @@ struct SettingsView: View {
             }
             TextField("Port", value: $port, format: .number.grouping(.never))
             TextField("Password", text: $password)
-            Text("Use any user name with this password when you add the server in Gutter.")
+            Text("Use any user name with this password when you add the server in SpinRack.")
                 .font(.caption).foregroundStyle(.secondary)
             Toggle("Launch at login", isOn: $launchAtLogin)
                 .onChange(of: launchAtLogin) { _, on in
