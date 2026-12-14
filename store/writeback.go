@@ -28,7 +28,7 @@ func stripYearSuffix(name string) string {
 func IssueDir(seriesFolder, issueID, filename string) string {
 	b, err := base64.RawURLEncoding.DecodeString(issueID)
 	rel := string(b)
-	if err != nil || filepath.Base(rel) != filename || filepath.Dir(rel) == "." {
+	if err != nil || !filepath.IsLocal(rel) || filepath.Base(rel) != filename || filepath.Dir(rel) == "." {
 		return seriesFolder
 	}
 	if root, ok := RootOf(seriesFolder); ok {

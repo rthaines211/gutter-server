@@ -15,6 +15,7 @@ import (
 // old path of a move no longer exists when we're told about it.
 func (s *Server) relToComicDir(abs string) (string, bool) {
 	// Longest matching root: issue ids are relative to the innermost one.
+	abs = filepath.Clean(abs) // ".." must not climb out of a root
 	best := ""
 	for _, root := range s.ComicDirs {
 		if strings.HasPrefix(abs, root+string(filepath.Separator)) && len(root) > len(best) {
