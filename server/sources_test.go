@@ -66,3 +66,16 @@ func TestSourcesOfflineRoot(t *testing.T) {
 		t.Fatalf("want one offline unwritable source, got %+v", got)
 	}
 }
+
+func TestSourcesFollowsLiveRoots(t *testing.T) {
+	srv := newTestServer(t)
+	old := srv.ComicDirs
+	store.SetLibraryRoots(old)
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
+	a, b := t.TempDir(), t.TempDir()
+	store.SetLibraryRoots([]string{b, a}) // changed after the server was built
+	got := getSources(t, srv)
+	if len(got) != 2 || got[0].Path != b || got[1].Path != a {
+		t.Fatalf("want [%s %s], got %+v", b, a, got)
+	}
+}

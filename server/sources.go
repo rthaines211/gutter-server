@@ -15,7 +15,7 @@ type sourceInfo struct {
 	SeriesCount int    `json:"series_count"`
 }
 
-// HandleSources reports each configured library folder, in ComicDirs order,
+// HandleSources reports each configured library folder, in registered-root order (ComicDirs if none registered),
 // with its online/writable state and series count.
 func (s *Server) HandleSources(w http.ResponseWriter, r *http.Request) {
 	counts := map[string]int{}
@@ -31,8 +31,13 @@ func (s *Server) HandleSources(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	out := make([]sourceInfo, 0, len(s.ComicDirs))
-	for _, dir := range s.ComicDirs {
+	// Live roots track admin add/remove-dir; ComicDirs is a startup copy.
+	dirs := store.LibraryRoots()
+	if len(dirs) == 0 {
+		dirs = s.ComicDirs
+	}
+	out := make([]sourceInfo, 0, len(dirs))
+	for _, dir := range dirs {
 		_, err := os.ReadDir(dir)
 		online := err == nil
 		out = append(out, sourceInfo{dir, online, online && writeback.Writable([]string{dir}), counts[dir]})
