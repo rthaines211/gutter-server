@@ -1,7 +1,7 @@
 # Gutter Server
 
 A self-hosted comic library server (Go + SQLite) for the
-[Gutter](https://github.com/rthaines211/gutter) iPad/iPhone reader. It scans a
+[SpinRack](https://github.com/rthaines211/gutter) iPad/iPhone reader (called Gutter before version 1.0.9). It scans a
 comics folder laid out as one folder per series, CBZ/CBR files inside
 (`<comics>/<Series>/*.cbz`), serves pages and covers, and syncs reading
 progress. Loose files at the top level, deeper subfolders and PDFs are skipped.
@@ -21,16 +21,17 @@ progress. Loose files at the top level, deeper subfolders and PDFs are skipped.
 4. Open `http://<host>:8081`. Sign in with any username and your password. The
    first scan of an empty library starts on its own, and this page shows its
    progress. The admin console is at `/_admin/`.
-5. In Gutter, add the server address (`http://<host>:8081`) and enter the
+5. In SpinRack, add the server address (`http://<host>:8081`) and enter the
    password when asked.
 
-Your library is mounted read-only, so Gutter never changes your files.
+Your library is mounted read-only, so Gutter Server never changes your files.
 
 ## Docs
 
 - [Configuration reference](docs/CONFIG.md)
 - [Remote access](docs/REMOTE-ACCESS.md)
 - [OPDS and KOReader sync](docs/OPDS-KOREADER.md)
+- [Changelog and upgrade notes](CHANGELOG.md)
 
 ## License
 

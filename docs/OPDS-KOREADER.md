@@ -1,7 +1,7 @@
 # OPDS and KOReader sync
 
 Gutter serves an OPDS 1.2 catalog for e-ink and third-party reader apps, and
-a KOReader sync ("kosync") server so KOReader and the Gutter app share
+a KOReader sync ("kosync") server so KOReader and the SpinRack app share
 reading progress.
 
 Both use the same password as everything else: `GUTTER_PASSWORD` (any
@@ -93,9 +93,9 @@ number as a string, and `percentage` is page ÷ total. Gutter's
 
 `total_pages` is Gutter's own count of image entries in the archive.
 
-A KOReader push is written to `reading_progress`, so the Gutter app sees it
+A KOReader push is written to `reading_progress`, so the SpinRack app sees it
 on its next sync. When KOReader pulls, Gutter returns KOReader's last push.
-If the Gutter app has saved progress since then, on a different page, Gutter
+If the SpinRack app has saved progress since then, on a different page, Gutter
 returns that instead, with device `Gutter` and device_id `gutter-server`.
 
 ### Known limits
