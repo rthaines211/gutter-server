@@ -1068,7 +1068,9 @@ func scanNested(t *testing.T, root string, rels ...string) *Server {
 	t.Helper()
 	for _, rel := range rels {
 		p := filepath.Join(root, rel)
-		os.MkdirAll(filepath.Dir(p), 0755)
+		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+			t.Fatal(err)
+		}
 		createTestCBZ(t, p, "", "", "")
 	}
 	srv := newTestServer(t)
@@ -1181,5 +1183,32 @@ func TestScanUnreadableSubdirKeepsSeries(t *testing.T) {
 	}
 	if !found {
 		t.Fatal(`scan log lacks "scan incomplete"`)
+	}
+}
+
+func TestScanSymlinkedRootFindsSeries(t *testing.T) {
+	real := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(real, "Series"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	createTestCBZ(t, filepath.Join(real, "Series", "Issue 1.cbz"), "", "", "")
+	link := filepath.Join(t.TempDir(), "Comics")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	srv := newTestServer(t)
+	coverDir := t.TempDir()
+	for scan := 1; scan <= 2; scan++ {
+		if err := ScanLibrary([]string{link}, srv.Store, coverDir, nil); err != nil {
+			t.Fatalf("scan %d: %v", scan, err)
+		}
+		list, _ := srv.Store.ListSeries()
+		if len(list) != 1 || list[0].FolderPath != filepath.Join(link, "Series") {
+			t.Fatalf("scan %d: series = %+v, want one under %s", scan, list, link)
+		}
+		issues, _ := srv.Store.ListIssues(list[0].ID)
+		if len(issues) != 1 || issues[0].ID != store.PathToID("Series/Issue 1.cbz") {
+			t.Fatalf("scan %d: issues = %+v", scan, issues)
+		}
 	}
 }

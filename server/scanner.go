@@ -104,7 +104,14 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		if ss != nil {
 			ss.AddLog("INFO", "reading "+root)
 		}
-		if _, err := os.ReadDir(root); err != nil {
+		// WalkDir Lstats its start, so a symlinked root (~/Comics ->
+		// /Volumes/Drive/Comics) would be walked as a file and prune the
+		// whole library. Walk the target; paths map back under root.
+		resolved, err := filepath.EvalSymlinks(root)
+		if err == nil {
+			_, err = os.ReadDir(resolved)
+		}
+		if err != nil {
 			// A root we cannot read usually means the drive is unmounted.
 			// Abort without pruning so a disconnected drive never wipes
 			// the library rows.
@@ -114,7 +121,9 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 			}
 			return fmt.Errorf("scanner: root %s unreadable, aborting scan: %w", root, err)
 		}
-		filepath.WalkDir(root, func(dir string, d fs.DirEntry, err error) error {
+		filepath.WalkDir(resolved, func(walked string, d fs.DirEntry, err error) error {
+			rel, _ := filepath.Rel(resolved, walked)
+			dir := filepath.Join(root, rel)
 			if err != nil {
 				msg := fmt.Sprintf("skipping %s: %v", dir, err)
 				log.Printf("scanner: %s", msg)
@@ -124,7 +133,13 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 				partial = true
 				return fs.SkipDir
 			}
-			if !d.IsDir() || dir == root {
+			if walked == resolved {
+				if !d.IsDir() {
+					partial = true // belt and braces: never prune off a root we didn't walk
+				}
+				return nil
+			}
+			if !d.IsDir() {
 				return nil
 			}
 			if strings.HasPrefix(d.Name(), ".") {
