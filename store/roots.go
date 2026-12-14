@@ -51,3 +51,7 @@ func NestedSeries(folderPath string) bool {
 	root, ok := RootOf(folderPath)
 	return ok && filepath.Dir(filepath.Clean(folderPath)) != root
 }
+
+// NestedRefusal is the user-facing reason rename, template and organize
+// refuse a series that sits below an intermediate folder.
+const NestedRefusal = "This series is in a nested folder. Renaming and organizing nested series isn't supported yet."

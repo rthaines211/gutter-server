@@ -634,3 +634,22 @@ func TestPlanKeepsAnnualInParentFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanSkipsNestedSeries(t *testing.T) {
+	st, m := newTestFixture(t)
+	store.SetLibraryRoots([]string{"/lib"})
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
+	// Same series as TestPlanCanonicalFolderAndFilenames, but nested under /lib/Pub.
+	seed(t, st, store.Series{ID: "saga-v1", Name: "saga v1", FolderPath: "/lib/Pub/saga v1", IssueCount: 1},
+		[]store.Issue{{ID: "i1", SeriesID: "saga-v1", Filename: "saga_01.cbz", Number: "1", Position: 0}},
+		"49019", map[string]string{"i1": "317966"})
+	saveDefaultTemplate(t, st, "{series} #{number:03} ({year})")
+
+	p, err := New(st, m, nil, "").Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Series) != 0 {
+		t.Fatalf("nested series should produce no plan, got %+v", p.Series)
+	}
+}

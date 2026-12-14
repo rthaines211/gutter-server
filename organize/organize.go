@@ -108,6 +108,10 @@ func (o *Organizer) Plan() (*Plan, error) {
 		if err != nil {
 			return nil, err
 		}
+		// ponytail: rename/organize assume depth-1 folders; skip nested until supported
+		if store.NestedSeries(series.FolderPath) {
+			continue
+		}
 		seriesNames[cm.SeriesID] = series.Name
 
 		issues, err := o.St.IssuesForTemplateRename(cm.SeriesID)
@@ -276,6 +280,9 @@ func (o *Organizer) planCollectionFolder(cm store.SeriesMatch, templates map[str
 	series, err := o.St.GetSeries(cm.SeriesID)
 	if err != nil {
 		return nil, err
+	}
+	if store.NestedSeries(series.FolderPath) {
+		return nil, nil
 	}
 	seriesNames[cm.SeriesID] = series.Name
 

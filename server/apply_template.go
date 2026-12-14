@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/rthaines211/gutter-server/rename"
+	"github.com/rthaines211/gutter-server/store"
 )
 
 // applyTemplateResult is the per-issue result returned by HandleApplyTemplate.
@@ -25,6 +26,11 @@ type applyTemplateResult struct {
 func (s *Server) HandleApplyTemplate(w http.ResponseWriter, r *http.Request) {
 	seriesID := r.PathValue("id")
 	dryRun := r.URL.Query().Get("dry_run") == "1"
+
+	if series, err := s.Store.GetSeries(seriesID); err == nil && store.NestedSeries(series.FolderPath) {
+		writeJSONError(w, http.StatusConflict, store.NestedRefusal)
+		return
+	}
 
 	// Load template map.
 	templates, err := s.Store.ListRenameTemplates()
