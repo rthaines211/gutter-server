@@ -38,6 +38,23 @@ func SetScanFileDelay(d time.Duration) { scanFileDelay = d }
 
 func slugify(name string) string { return store.SlugifyName(name) }
 
+// entryID is a series folder's id: the slug of its name for a folder directly
+// under its root (unchanged from the flat scan), else the slugs of each
+// root-relative path segment joined by "--", which no plain slug contains.
+// So same-named folders under different parents (Batman/Annuals,
+// Superman/Annuals) are separate series, and twins must share a parent.
+func entryID(e seriesEntry) string {
+	rel, err := filepath.Rel(e.root, e.dir)
+	if err != nil || filepath.Dir(rel) == "." {
+		return slugify(e.name)
+	}
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for i, p := range parts {
+		parts[i] = slugify(p)
+	}
+	return strings.Join(parts, "--")
+}
+
 // issueNumberFromFilename derives an issue number from a comic filename
 // without opening the archive. It strips the extension, parenthesized and
 // bracketed groups (years, scan tags) and volume markers, then takes the
@@ -169,7 +186,7 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		})
 	}
 
-	// Two folders can slugify to one series id: Mylar's folder_format strips
+	// Two folders in one parent can slugify to one series id: Mylar's folder_format strips
 	// colons, so new issues land in "Rook Exodus (2024)" beside the organized
 	// "Rook: Exodus (2024)". The series row holds one primary folder — the one
 	// the row already points at, else the better twin (betterTwin) — and its
@@ -184,7 +201,7 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		sizes[e.dir] = len(e.comics)
 	}
 	for _, e := range entries {
-		slug := slugify(e.name)
+		slug := entryID(e)
 		if owned[slug] {
 			continue
 		}
@@ -200,18 +217,19 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 	deduped := entries[:0:0]
 	var twins []seriesEntry
 	for _, e := range entries {
-		if keep[slugify(e.name)] == e.dir {
-			primary[slugify(e.name)] = len(deduped)
+		if keep[entryID(e)] == e.dir {
+			primary[entryID(e)] = len(deduped)
 			deduped = append(deduped, e)
 		} else {
 			twins = append(twins, e)
 		}
 	}
 	for _, tw := range twins { // entries are in root, then name order
-		p := &deduped[primary[slugify(tw.name)]]
+		p := &deduped[primary[entryID(tw)]]
 		var msg string
 		if tw.root != p.root {
-			// Issue ids resolve against the primary's root (store.IssueDir).
+			// Same root-relative folder in two roots: the issue ids would
+			// collide too (they are root-relative), so only one can be listed.
 			msg = fmt.Sprintf("skipping %s: same series id as %s in another root", tw.dir, p.dir)
 		} else {
 			p.twins = append(p.twins, tw)
@@ -234,7 +252,7 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 	consecutiveFailures := 0
 
 	for _, e := range entries {
-		seriesID := slugify(e.name)
+		seriesID := entryID(e)
 		allIDs = append(allIDs, seriesID)
 
 		// Check if series exists with same issue count AND same folder — skip if

@@ -1115,10 +1115,10 @@ func TestScanLibraryParentAndChildBothSeries(t *testing.T) {
 	if len(list) != 2 {
 		t.Fatalf("got %d series, want 2", len(list))
 	}
-	for _, name := range []string{"X", "Y"} {
-		issues, _ := srv.Store.ListIssues(slugify(name))
+	for _, ser := range list {
+		issues, _ := srv.Store.ListIssues(ser.ID)
 		if len(issues) != 1 {
-			t.Errorf("series %s has %d issues, want 1", name, len(issues))
+			t.Errorf("series %s has %d issues, want 1", ser.Name, len(issues))
 		}
 	}
 }
@@ -1134,15 +1134,89 @@ func TestScanSkipsNestedDotDirs(t *testing.T) {
 	}
 }
 
-func TestScanNestedTwinsResolvePages(t *testing.T) {
-	srv := scanNested(t, t.TempDir(), "DC/Batman (2016)/Batman 001.cbz", "Old/Batman (2016)/Batman 002.cbz")
+// C1: same-named folders under different parents are separate series, each
+// with its own folder and root-relative ids. (Replaces the plan's Review
+// Focus 3 test, which merged DC/Batman (2016) with Old/Batman (2016).)
+func TestScanSameNameDifferentParentsStaySeparate(t *testing.T) {
+	root := t.TempDir()
+	srv := scanNested(t, root,
+		"Batman/Annuals/Annual 001.cbz",
+		"Superman/Annuals/Annual 001.cbz", "Superman/Annuals/Annual 002.cbz",
+		"DC/Batman (2016)/Batman 001.cbz", "Old/Batman (2016)/Batman 002.cbz",
+		"Justice League (2011)/Variant Covers/Justice League 005.cbz",
+		"Fantastic Four/Variant Covers/Fantastic Four 005.cbz")
+	want := map[string]int{ // folder -> issue count
+		"Batman/Annuals": 1, "Superman/Annuals": 2,
+		"DC/Batman (2016)": 1, "Old/Batman (2016)": 1,
+		"Justice League (2011)/Variant Covers": 1, "Fantastic Four/Variant Covers": 1,
+	}
+	list, _ := srv.Store.ListSeries()
+	if len(list) != len(want) {
+		t.Fatalf("got %d series, want %d: %+v", len(list), len(want), list)
+	}
+	for _, s := range list {
+		rel, _ := filepath.Rel(root, s.FolderPath)
+		n, ok := want[rel]
+		if !ok {
+			t.Errorf("unexpected series folder %s", rel)
+			continue
+		}
+		issues, _ := srv.Store.ListIssues(s.ID)
+		if len(issues) != n {
+			t.Errorf("%s: %d issues, want %d", rel, len(issues), n)
+		}
+		for _, iss := range issues {
+			if iss.ID != store.PathToID(rel+"/"+iss.Filename) {
+				t.Errorf("%s: issue id %s is not root-relative", rel, iss.ID)
+			}
+			if _, err := srv.resolveComicPath(iss.ID); err != nil {
+				t.Errorf("resolveComicPath(%s): %v", iss.Filename, err)
+			}
+		}
+	}
+}
+
+// C1 across roots: a same-named nested folder in a second root is its own
+// series, not skipped.
+func TestScanSameNameInSecondRootNotSkipped(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	for _, p := range []string{filepath.Join(a, "X/Annuals/Annual 001.cbz"), filepath.Join(b, "Y/Annuals/Annual 001.cbz")} {
+		os.MkdirAll(filepath.Dir(p), 0755)
+		createTestCBZ(t, p, "", "", "")
+	}
+	srv := newTestServer(t)
+	srv.ComicDirs = []string{a, b}
+	if err := ScanLibrary([]string{a, b}, srv.Store, t.TempDir(), nil); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := srv.Store.ListSeries()
+	if len(list) != 2 {
+		t.Fatalf("got %d series, want 2: %+v", len(list), list)
+	}
+	for _, s := range list {
+		issues, _ := srv.Store.ListIssues(s.ID)
+		if len(issues) != 1 {
+			t.Fatalf("%s: %d issues, want 1", s.FolderPath, len(issues))
+		}
+		if p, err := srv.resolveComicPath(issues[0].ID); err != nil || filepath.Dir(p) != s.FolderPath {
+			t.Errorf("%s: resolveComicPath = %q, %v", s.FolderPath, p, err)
+		}
+	}
+}
+
+// Twins that share a parent still merge, and the "same issue as" skip still
+// drops a twin's copy of an issue within that one series.
+func TestScanNestedSameParentTwinsMerge(t *testing.T) {
+	srv := scanNested(t, t.TempDir(),
+		"Pub/Rook: Exodus (2024)/Rook 001.cbz",
+		"Pub/Rook Exodus (2024)/Rook 001.cbz", "Pub/Rook Exodus (2024)/Rook 002.cbz")
 	list, _ := srv.Store.ListSeries()
 	if len(list) != 1 {
-		t.Fatalf("got %d series, want 1", len(list))
+		t.Fatalf("got %d series, want 1: %+v", len(list), list)
 	}
 	issues, _ := srv.Store.ListIssues(list[0].ID)
 	if len(issues) != 2 {
-		t.Fatalf("got %d issues, want 2", len(issues))
+		t.Fatalf("got %d issues, want 2 (twin's #1 skipped)", len(issues))
 	}
 	for _, iss := range issues {
 		if _, err := srv.resolveComicPath(iss.ID); err != nil {
