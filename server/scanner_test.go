@@ -9,6 +9,7 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -1059,5 +1060,126 @@ func TestPickTwinTieBreaks(t *testing.T) {
 	}
 	if betterTwin("Rook Exodus (2024)", 1, "Rook: Exodus (2024)", 1) {
 		t.Fatal("colon-less spelling should lose a tie")
+	}
+}
+
+// scanNested builds root/<rel> comics, scans root, and returns the server.
+func scanNested(t *testing.T, root string, rels ...string) *Server {
+	t.Helper()
+	for _, rel := range rels {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0755)
+		createTestCBZ(t, p, "", "", "")
+	}
+	srv := newTestServer(t)
+	srv.ComicDirs = []string{root}
+	coverDir := filepath.Join(t.TempDir(), "covers")
+	os.MkdirAll(coverDir, 0755)
+	if err := ScanLibrary([]string{root}, srv.Store, coverDir, nil); err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	return srv
+}
+
+func TestScanLibraryNested(t *testing.T) {
+	root := t.TempDir()
+	srv := scanNested(t, root, "Publisher/SeriesA/a.cbz")
+	list, _ := srv.Store.ListSeries()
+	if len(list) != 1 || list[0].Name != "SeriesA" {
+		t.Fatalf("series = %+v, want one named SeriesA", list)
+	}
+	issues, _ := srv.Store.ListIssues(list[0].ID)
+	want := store.PathToID("Publisher/SeriesA/a.cbz")
+	if len(issues) != 1 || issues[0].ID != want {
+		t.Fatalf("issues = %+v, want id %s", issues, want)
+	}
+	got, err := srv.resolveComicPath(want)
+	if err != nil || got != filepath.Join(root, "Publisher/SeriesA/a.cbz") {
+		t.Fatalf("resolveComicPath = %q, %v", got, err)
+	}
+}
+
+func TestScanLibraryTopLevelIDsUnchanged(t *testing.T) {
+	srv := scanNested(t, t.TempDir(), "SeriesA/a.cbz")
+	issues, _ := srv.Store.ListIssues(slugify("SeriesA"))
+	if len(issues) != 1 || issues[0].ID != store.PathToID("SeriesA/a.cbz") {
+		t.Fatalf("issues = %+v", issues)
+	}
+}
+
+func TestScanLibraryParentAndChildBothSeries(t *testing.T) {
+	srv := scanNested(t, t.TempDir(), "X/x.cbz", "X/Y/y.cbz")
+	list, _ := srv.Store.ListSeries()
+	if len(list) != 2 {
+		t.Fatalf("got %d series, want 2", len(list))
+	}
+	for _, name := range []string{"X", "Y"} {
+		issues, _ := srv.Store.ListIssues(slugify(name))
+		if len(issues) != 1 {
+			t.Errorf("series %s has %d issues, want 1", name, len(issues))
+		}
+	}
+}
+
+func TestScanSkipsNestedDotDirs(t *testing.T) {
+	srv := scanNested(t, t.TempDir(), ".bubbles/S/a.cbz", "A/.ddl/b.cbz", "A/a.cbz")
+	list, _ := srv.Store.ListSeries()
+	if len(list) != 1 || list[0].Name != "A" {
+		t.Fatalf("series = %+v, want only A", list)
+	}
+	if issues, _ := srv.Store.ListIssues(list[0].ID); len(issues) != 1 {
+		t.Fatalf("A has %d issues, want 1", len(issues))
+	}
+}
+
+func TestScanNestedTwinsResolvePages(t *testing.T) {
+	srv := scanNested(t, t.TempDir(), "DC/Batman (2016)/Batman 001.cbz", "Old/Batman (2016)/Batman 002.cbz")
+	list, _ := srv.Store.ListSeries()
+	if len(list) != 1 {
+		t.Fatalf("got %d series, want 1", len(list))
+	}
+	issues, _ := srv.Store.ListIssues(list[0].ID)
+	if len(issues) != 2 {
+		t.Fatalf("got %d issues, want 2", len(issues))
+	}
+	for _, iss := range issues {
+		if _, err := srv.resolveComicPath(iss.ID); err != nil {
+			t.Errorf("resolveComicPath(%s): %v", iss.Filename, err)
+		}
+	}
+}
+
+func TestScanUnreadableSubdirKeepsSeries(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	root := t.TempDir()
+	srv := scanNested(t, root, "Pub/A/a.cbz", "B/b.cbz")
+	if list, _ := srv.Store.ListSeries(); len(list) != 2 {
+		t.Fatalf("first scan: %d series, want 2", len(list))
+	}
+	pub := filepath.Join(root, "Pub")
+	if err := os.Chmod(pub, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(pub, 0755) })
+
+	ss := admin.NewScanState()
+	coverDir := filepath.Join(t.TempDir(), "covers")
+	os.MkdirAll(coverDir, 0755)
+	if err := ScanLibrary([]string{root}, srv.Store, coverDir, ss); err != nil {
+		t.Fatalf("rescan: %v", err)
+	}
+	if list, _ := srv.Store.ListSeries(); len(list) != 2 {
+		t.Fatalf("rescan: %d series, want 2 (unreadable folder pruned)", len(list))
+	}
+	found := false
+	for _, e := range ss.Snapshot().LogEntries {
+		if strings.Contains(e.Message, "scan incomplete") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal(`scan log lacks "scan incomplete"`)
 	}
 }
