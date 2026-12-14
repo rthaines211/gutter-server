@@ -31,7 +31,7 @@ func (s *Server) HandleSources(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	// Live roots track admin add/remove-dir; ComicDirs is a startup copy.
+	// The roots the scanner uses (admin add/remove-dir applies on restart).
 	dirs := store.LibraryRoots()
 	if len(dirs) == 0 {
 		dirs = s.ComicDirs

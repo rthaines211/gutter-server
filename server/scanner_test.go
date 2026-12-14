@@ -206,6 +206,33 @@ func TestScanLibraryMultipleDirs(t *testing.T) {
 	}
 }
 
+// A root inside another root (~/Comics and ~/Comics/Marvel) is scanned once,
+// as its own root, not again as a nested folder of the outer one.
+func TestScanLibraryNestedRootScannedOnce(t *testing.T) {
+	outer := t.TempDir()
+	inner := filepath.Join(outer, "Marvel")
+	os.MkdirAll(filepath.Join(inner, "X-Men"), 0755)
+	os.MkdirAll(filepath.Join(outer, "Saga"), 0755)
+	createTestCBZ(t, filepath.Join(inner, "X-Men", "x1.cbz"), "", "", "")
+	createTestCBZ(t, filepath.Join(outer, "Saga", "s1.cbz"), "", "", "")
+
+	srv := newTestServer(t)
+	coverDir := filepath.Join(t.TempDir(), "covers")
+	os.MkdirAll(coverDir, 0755)
+
+	if err := ScanLibrary([]string{outer, inner}, srv.Store, coverDir, nil); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := srv.Store.ListSeries()
+	got := map[string]bool{}
+	for _, s := range list {
+		got[s.ID] = true
+	}
+	if len(list) != 2 || !got["saga"] || !got["x-men"] {
+		t.Fatalf("want series saga and x-men (inner root's own ids), got %v", got)
+	}
+}
+
 func TestNaturalLess(t *testing.T) {
 	input := []string{"21.cbz", "2.cbz", "12.cbz", "11.cbz", "10.cbz", "1.cbz"}
 	want := []string{"1.cbz", "2.cbz", "10.cbz", "11.cbz", "12.cbz", "21.cbz"}

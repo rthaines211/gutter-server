@@ -127,6 +127,11 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		skipped = append(skipped, dir)
 	}
 
+	isRoot := map[string]bool{}
+	for _, r := range comicDirs {
+		isRoot[filepath.Clean(r)] = true
+	}
+
 	for _, root := range comicDirs {
 		if ss != nil {
 			ss.AddLog("INFO", "reading "+root)
@@ -155,16 +160,11 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 				skip(dir, err)
 				return fs.SkipDir
 			}
-			if walked == resolved {
-				if !d.IsDir() {
-					partial = true // belt and braces: never prune off a root we didn't walk
-				}
+			if walked == resolved || !d.IsDir() {
 				return nil
 			}
-			if !d.IsDir() {
-				return nil
-			}
-			if strings.HasPrefix(d.Name(), ".") {
+			// Dot folders are hidden; a root inside this root is walked as its own.
+			if strings.HasPrefix(d.Name(), ".") || isRoot[dir] {
 				return fs.SkipDir
 			}
 			comics, err := listComics(dir)

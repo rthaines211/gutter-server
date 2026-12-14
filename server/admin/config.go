@@ -6,8 +6,6 @@ import (
 	"regexp"
 	"runtime"
 	"time"
-
-	"github.com/rthaines211/gutter-server/store"
 )
 
 var secretLineRe = regexp.MustCompile(`(?m)^(\s*[\w-]*(?:_key|_token|_secret|_pass|password)\s*:\s*).+$`)
@@ -118,7 +116,6 @@ func (a *Admin) handleAddDir(w http.ResponseWriter, r *http.Request) {
 	}
 	snap := a.Config.Snapshot()
 	a.ComicDirs = snap.ComicDirs
-	store.SetLibraryRoots(a.ComicDirs)
 	http.Redirect(w, r, "/_admin/config", http.StatusSeeOther)
 }
 
@@ -134,6 +131,5 @@ func (a *Admin) handleRemoveDir(w http.ResponseWriter, r *http.Request) {
 	}
 	snap := a.Config.Snapshot()
 	a.ComicDirs = snap.ComicDirs
-	store.SetLibraryRoots(a.ComicDirs)
 	http.Redirect(w, r, "/_admin/config", http.StatusSeeOther)
 }

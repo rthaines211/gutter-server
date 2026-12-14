@@ -47,13 +47,11 @@ func main() {
 		for _, b := range bookmarks {
 			dir, err := macbridge.Open(b)
 			if err != nil {
-				log.Printf("macbridge: skipping %s: %v", b, err)
-				continue
+				// Fatal, not skipped: a dropped root would scan as complete
+				// and prune every series in it.
+				log.Fatalf("macbridge: cannot resolve %s: %v", b, err)
 			}
 			dirs = append(dirs, dir)
-		}
-		if len(dirs) == 0 {
-			log.Fatal("macbridge: no bookmark could be resolved")
 		}
 		cfg.ComicDirs = dirs
 		// Launched by the Mac app: exit when it does (a crash or force quit

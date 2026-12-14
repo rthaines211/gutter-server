@@ -544,9 +544,14 @@ func (s *Server) buildIssueList(series *store.Series) []IssueResponse {
 	comics, _ := listComics(series.FolderPath) // display fallback: unreadable shows empty
 	sort.Strings(comics)
 
+	// Ids are relative to the series' library root (its parent for a top-level series).
+	seriesRoot, ok := store.RootOf(series.FolderPath)
+	if !ok {
+		seriesRoot = filepath.Dir(series.FolderPath)
+	}
 	comicIDs := make([]string, 0, len(comics))
 	for _, comic := range comics {
-		relPath, err := filepath.Rel(filepath.Dir(series.FolderPath), filepath.Join(series.FolderPath, comic))
+		relPath, err := filepath.Rel(seriesRoot, filepath.Join(series.FolderPath, comic))
 		if err != nil {
 			continue
 		}
@@ -561,7 +566,7 @@ func (s *Server) buildIssueList(series *store.Series) []IssueResponse {
 
 	issues := make([]IssueResponse, 0, len(comics))
 	for _, comic := range comics {
-		relPath, err := filepath.Rel(filepath.Dir(series.FolderPath), filepath.Join(series.FolderPath, comic))
+		relPath, err := filepath.Rel(seriesRoot, filepath.Join(series.FolderPath, comic))
 		if err != nil {
 			continue
 		}
