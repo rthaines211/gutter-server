@@ -494,3 +494,34 @@ func TestProcessWritesPlainTextSummary(t *testing.T) {
 		t.Errorf("Summary = %q, want plain text", ci.Summary)
 	}
 }
+
+// A nested issue (rootA/DC/Batman (2016)/x.cbz) must be written in place,
+// never in a same-named top-level folder of another root.
+func TestProcessNestedIssueUsesItsOwnFolder(t *testing.T) {
+	st, rootA := setupTestStore(t)
+	rootB := t.TempDir()
+	store.SetLibraryRoots([]string{rootA, rootB})
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
+
+	real := filepath.Join(rootA, "DC", "Batman (2016)", "Batman 001.cbz")
+	decoy := filepath.Join(rootB, "Batman (2016)", "Batman 001.cbz")
+	for _, p := range []string{real, decoy} {
+		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestCbz(t, p)
+	}
+	seedIssue(t, st, rootA, filepath.Join("DC", "Batman (2016)"), "Batman 001.cbz", store.IssueMetadataPatch{Title: sp("New")})
+
+	// rootB first so a root probe would hit the decoy.
+	w := New(st, []string{rootB, rootA}, t.TempDir(), time.Millisecond, nil)
+	if !w.ProcessOne() {
+		t.Fatal("expected a job to be processed")
+	}
+	if ci := readComicInfoFromCbz(t, real); ci.Title != "New" {
+		t.Errorf("real file Title = %q, want New", ci.Title)
+	}
+	if ci := readComicInfoFromCbz(t, decoy); ci.Title != "Old" {
+		t.Errorf("decoy in other root was rewritten: Title = %q", ci.Title)
+	}
+}
