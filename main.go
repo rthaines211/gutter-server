@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -33,6 +35,11 @@ import (
 )
 
 func main() {
+	// Tee the logger into a ring the admin API serves; before config.Load so
+	// startup lines are captured.
+	serverLog := admin.NewLineRing(1000)
+	log.SetOutput(io.MultiWriter(os.Stderr, serverLog))
+
 	configPath := flag.String("config", "config.yaml", "path to config file")
 	var bookmarks stringList
 	flag.Var(&bookmarks, "bookmark", "macOS: file with bookmark data for a comics folder (repeat for each folder)")
@@ -217,22 +224,28 @@ func main() {
 		log.Fatalf("failed to initialize admin console: %v", err)
 	}
 	srv.Admin = adm
+	scanState.Events = adm.Events
 	adm.Config = cfg
+	adm.ServerLog = serverLog
 	adm.Match = matchRunner
+	adm.NewWritebackWorker = func() admin.WritebackRunner {
+		snap := cfg.Snapshot() // the console's folder handlers edit cfg live
+		return writeback.New(db, snap.ComicDirs, snap.CoverDir, 500*time.Millisecond, adm)
+	}
 
 	// Local, not cfg: a console Save must never persist the read-only probe.
 	if len(cfg.ComicDirs) == 0 {
 		log.Printf("writeback: worker not started (no comic_dirs configured)")
 	} else if cfg.WritebackDisabled {
 		log.Printf("writeback: off (opt in with GUTTER_WRITEBACK=true and a read-write mount)")
-	} else if !writeback.Writable(cfg.ComicDirs) {
+	} else if err := adm.SetWritebackEnabled(true, false); errors.Is(err, admin.ErrReadOnly) {
 		log.Printf("writeback: off (library is read-only)")
+	} else if err != nil {
+		log.Printf("writeback: off (%v)", err)
 	} else {
-		wbWorker := writeback.New(db, cfg.ComicDirs, cfg.CoverDir, 500*time.Millisecond, adm)
-		wbWorker.Start()
-		defer wbWorker.Stop()
 		log.Printf("writeback: worker started (library_roots=%v)", cfg.ComicDirs)
 	}
+	defer adm.SetWritebackEnabled(false, false)
 	// Push stays off unless the config carries a full push: block, so dev
 	// and staging never notify the real devices.
 	var notifier *notify.Notifier

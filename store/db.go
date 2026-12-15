@@ -317,6 +317,15 @@ func migrate(db *sql.DB) error {
 		created_at   INTEGER NOT NULL,
 		last_seen_at INTEGER NOT NULL
 	);
+	-- Clients seen making authenticated requests (Mac app Server > Devices).
+	CREATE TABLE IF NOT EXISTS devices_seen (
+		id         TEXT PRIMARY KEY,
+		name       TEXT NOT NULL DEFAULT '',
+		user_agent TEXT NOT NULL DEFAULT '',
+		ip         TEXT NOT NULL DEFAULT '',
+		first_seen INTEGER NOT NULL,
+		last_seen  INTEGER NOT NULL
+	);
 	CREATE TABLE IF NOT EXISTS pipeline_runs (
 		id             INTEGER PRIMARY KEY AUTOINCREMENT,
 		started_at     INTEGER NOT NULL,

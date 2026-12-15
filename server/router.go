@@ -49,6 +49,10 @@ type Server struct {
 	// servedComics maps comic ID -> unix-nano time last served (page or
 	// download), for the enrichment app's active-file check.
 	servedComics sync.Map
+
+	// seenWrites throttles recordDevice; deviceGo runs the DB write (nil = go).
+	seenWrites sync.Map
+	deviceGo   func(func())
 }
 
 // jobs returns the detect-job registry, lazily initialized so test servers
@@ -90,12 +94,14 @@ func (s *Server) routes() []route {
 		{"GET /healthz", s.HandleHealthz},
 		{"GET /sources", s.HandleSources},
 		{"GET /browse", s.HandleBrowse},
-		// {"GET /search", s.HandleSearch}, // TODO: not yet implemented
+		{"GET /search", s.HandleSearch},
 		{"GET /comics/{id}/download", s.HandleDownloadComic},
 		{"GET /comics/{id}/info", s.HandleComicInfo},
+		{"GET /comics/{id}/manifest", s.HandleComicManifest},
 		{"POST /comics/{id}/detect-chapters", s.HandleDetectChapters},
 		{"GET /comics/{id}/detect-chapters/status", s.HandleDetectChaptersStatus},
 		{"GET /comics/{id}/pages/{num}", s.HandleComicPage},
+		{"GET /comics/{id}/pages/{num}/thumbnail", s.HandlePageThumbnail},
 		{"GET /comics/{id}/pages/{num}/bubbles", s.HandlePageBubbles},
 		{"PUT /comics/{id}/pages/{num}/bubbles/order", s.HandlePutBubbleOrder},
 		{"PUT /comics/{id}/pages/{num}/flag", s.HandleFlagPage},
@@ -164,6 +170,7 @@ func (s *Server) routes() []route {
 		{"POST /remote/command", s.HandleRemoteCommand},
 		{"POST /remote/state", s.HandleRemoteState},
 		// Push notifications (iOS app device tokens)
+		{"GET /devices/seen", s.HandleSeenDevices},
 		{"POST /devices", s.HandleRegisterDevice},
 		{"DELETE /devices/{token}", s.HandleDeleteDevice},
 		// Creators (writer/artist/cover-artist pages)
@@ -200,7 +207,7 @@ func (s *Server) NewRouter() http.Handler {
 		s.Admin.Register(mux)
 		s.Admin.RegisterAPI(mux)
 	}
-	var handler http.Handler = mux
+	var handler http.Handler = s.recordDevice(mux)
 	if !s.AuthOff {
 		handler = RequireAuth(handler, s.Password, s.APIKey)
 	}
@@ -215,7 +222,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Device-ID, Authorization")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Device-ID, X-Device-Name, Authorization")
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusOK)
 			return

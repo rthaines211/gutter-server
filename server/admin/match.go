@@ -184,9 +184,19 @@ func (a *Admin) handleMatchRun(w http.ResponseWriter, r *http.Request) {
 	// A run is already in flight (double-click, refresh, second tab), or an
 	// organize apply is running against the same library. Not an error
 	// condition — show the page rather than a 4xx.
-	if !a.canStartMatchRun() {
+	if !a.startMatchRun() {
 		http.Redirect(w, r, "/_admin/match?busy="+url.QueryEscape(a.busyReason()), http.StatusSeeOther)
 		return
+	}
+	http.Redirect(w, r, "/_admin/match", http.StatusSeeOther)
+}
+
+// startMatchRun acquires the match gate and launches the detached run. It
+// reports false, starting nothing, when another file-mutating subsystem holds
+// the gate.
+func (a *Admin) startMatchRun() bool {
+	if !a.canStartMatchRun() {
+		return false
 	}
 	run := a.runMatch
 	if run == nil {
@@ -200,16 +210,22 @@ func (a *Admin) handleMatchRun(w http.ResponseWriter, r *http.Request) {
 	// up (navigation, timeout) must not cancel it. The page's Running flag is
 	// the progress UI; errors go to the server log.
 	go func() {
-		defer a.matchRunning.Store(false)
+		a.Events.Publish("match.started", map[string]any{})
 		// The library is on an external drive and a full pass reads every
 		// archive's first page, so give it room but do not let it run forever.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
+		msg := ""
 		if err := run(ctx); err != nil {
 			log.Printf("match run: %v", err)
+			msg = err.Error()
 		}
+		// Release the gate before announcing the finish, so a client that
+		// reacts to match.finished can start the next action without a 409.
+		a.matchRunning.Store(false)
+		a.Events.Publish("match.finished", map[string]string{"error": msg})
 	}()
-	http.Redirect(w, r, "/_admin/match", http.StatusSeeOther)
+	return true
 }
 
 func (a *Admin) handleMatchConfirm(w http.ResponseWriter, r *http.Request) {
@@ -240,29 +256,46 @@ func matchRedirectTarget(r *http.Request) string {
 // failure — with 139 rows in play, stopping early would leave the user unable
 // to tell how many landed. It keeps going and reports a count instead.
 func (a *Admin) handleMatchConfirmAll(w http.ResponseWriter, r *http.Request) {
-	matches, err := a.Store.ListReviewQueue(store.MatchStateHighConfidence) // skips dont_match
+	res, err := a.confirmAll()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var ok, failed int
-	var firstErr error
-	for _, m := range matches {
-		if err := a.confirm(m.SeriesID); err != nil {
-			failed++
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		ok++
-	}
-	if failed > 0 {
-		http.Error(w, fmt.Sprintf("confirmed %d of %d; %d failed (first: %v)",
-			ok, len(matches), failed, firstErr), http.StatusInternalServerError)
+	if res.Failed > 0 {
+		http.Error(w, fmt.Sprintf("confirmed %d of %d; %d failed (first: %s)",
+			res.Confirmed, res.Total, res.Failed, res.FirstError), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/_admin/match", http.StatusSeeOther)
+}
+
+// ConfirmAllResult is what a confirm-all pass reports.
+type ConfirmAllResult struct {
+	Confirmed  int    `json:"confirmed"`
+	Failed     int    `json:"failed"`
+	Total      int    `json:"total"`
+	FirstError string `json:"first_error,omitempty"`
+}
+
+// confirmAll confirms every high_confidence series, counting failures rather
+// than stopping at the first. The error is only for failing to list them.
+func (a *Admin) confirmAll() (ConfirmAllResult, error) {
+	matches, err := a.Store.ListReviewQueue(store.MatchStateHighConfidence) // skips dont_match
+	if err != nil {
+		return ConfirmAllResult{}, err
+	}
+	res := ConfirmAllResult{Total: len(matches)}
+	for _, m := range matches {
+		if err := a.confirm(m.SeriesID); err != nil {
+			res.Failed++
+			if res.FirstError == "" {
+				res.FirstError = err.Error()
+			}
+			continue
+		}
+		res.Confirmed++
+	}
+	return res, nil
 }
 
 // Sentinel errors for the volume pick and confirm paths, so the JSON API can
@@ -271,7 +304,21 @@ var (
 	ErrAlreadyConfirmed = errors.New("unconfirm first")
 	ErrBadSource        = errors.New("unknown or unconfigured source")
 	ErrNoVolume         = errors.New("no volume matched")
+
+	ErrNoIssueMatches = errors.New("no issue matches: this is a no-match, not a collection")
+	ErrNoNumber       = errors.New("issue has no parsed number to match on")
+	ErrNotInVolume    = errors.New("volume has no such issue and is not a single-issue volume")
+	ErrRepinTarget    = errors.New("upstream_id or repin_volume required")
 )
+
+// notInVolumeError carries the volume and number for the HTML message while
+// still matching ErrNotInVolume.
+type notInVolumeError struct{ volume, number string }
+
+func (e notInVolumeError) Error() string {
+	return fmt.Sprintf("volume %s has no issue #%s and is not a single-issue volume", e.volume, e.number)
+}
+func (e notInVolumeError) Is(target error) bool { return target == ErrNotInVolume }
 
 // handleMatchSetVolume records a human's choice from the volume picker, then
 // recomputes penalties/state against it. Refused on confirmed rows — the
@@ -373,34 +420,47 @@ func (a *Admin) handleMatchMarkCollection(w http.ResponseWriter, r *http.Request
 		http.Error(w, "series_id required", http.StatusBadRequest)
 		return
 	}
+	if err := a.markCollection(id); err != nil {
+		http.Error(w, err.Error(), htmlActionStatus(err))
+		return
+	}
+	http.Redirect(w, r, matchRedirectTarget(r), http.StatusSeeOther)
+}
+
+// htmlActionStatus is the HTML handlers' status for a markCollection/repin
+// error: refusals are 400, anything else 500.
+func htmlActionStatus(err error) int {
+	switch {
+	case errors.Is(err, ErrAlreadyConfirmed), errors.Is(err, ErrNoIssueMatches), errors.Is(err, ErrRepinTarget),
+		errors.Is(err, ErrNoNumber), errors.Is(err, ErrNotInVolume), errors.Is(err, ErrBadSource):
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
+}
+
+// markCollection puts a series in the collection state. ErrAlreadyConfirmed
+// for confirmed rows, ErrNoIssueMatches when there are no per-file matches.
+func (a *Admin) markCollection(id string) error {
 	m, err := a.Store.GetSeriesMatch(id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return err
 	}
 	// Same order of operations set-volume and repin enforce: applied metadata
 	// must be withdrawn before the match beneath it moves.
 	if m.State == store.MatchStateConfirmed {
-		http.Error(w, "unconfirm first", http.StatusBadRequest)
-		return
+		return ErrAlreadyConfirmed
 	}
 	ims, err := a.Store.ListIssueMatchesForSeries(id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return err
 	}
 	// A collection folder is per-file volumes; with no per-file matches there
 	// are none, and an empty volume would read as a no-match instead. Same
 	// distinction deriveUnconfirmState draws.
 	if len(ims) == 0 {
-		http.Error(w, "no issue matches: this is a no-match, not a collection", http.StatusBadRequest)
-		return
+		return ErrNoIssueMatches
 	}
-	if err := a.Store.UpdateSeriesMatchReview(id, "", store.MatchStateCollection, "{}", time.Now().UnixMilli()); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	http.Redirect(w, r, matchRedirectTarget(r), http.StatusSeeOther)
+	return a.Store.UpdateSeriesMatchReview(id, "", store.MatchStateCollection, "{}", time.Now().UnixMilli())
 }
 
 // decodeRepinVolume splits the picker's "<source>:<id>" value. The two dumps'
@@ -432,39 +492,48 @@ func (a *Admin) handleMatchRepin(w http.ResponseWriter, r *http.Request) {
 	}
 	seriesID := r.FormValue("series_id")
 	issueID := r.FormValue("issue_id")
-	upstreamID := r.FormValue("upstream_id")
 	if seriesID == "" || issueID == "" {
 		http.Error(w, "series_id and issue_id required", http.StatusBadRequest)
 		return
 	}
-	if upstreamID == "" && r.FormValue("repin_volume") == "" {
-		http.Error(w, "upstream_id or repin_volume required", http.StatusBadRequest)
+	if err := a.repin(seriesID, issueID, r.FormValue("upstream_id"), r.FormValue("repin_volume")); err != nil {
+		msg := err.Error()
+		if errors.Is(err, ErrBadSource) {
+			msg = "unknown source"
+		}
+		http.Error(w, msg, htmlActionStatus(err))
 		return
+	}
+	http.Redirect(w, r, matchRedirectTarget(r), http.StatusSeeOther)
+}
+
+// repin rebinds one issue to a chosen upstream issue (upstreamID), or, when
+// repinVolume is set, to the issue in that "<source>:<id>" volume matching the
+// file's number, then rescores the series. Needs a.Match.
+func (a *Admin) repin(seriesID, issueID, upstreamID, repinVolume string) error {
+	if upstreamID == "" && repinVolume == "" {
+		return ErrRepinTarget
 	}
 	m, err := a.Store.GetSeriesMatch(seriesID)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return err
 	}
 	if m.State == store.MatchStateConfirmed {
-		http.Error(w, "unconfirm first", http.StatusBadRequest)
-		return
+		return ErrAlreadyConfirmed
 	}
 	// A collection folder has no folder volume, so the detail page cannot
 	// precompute a re-pin target and sends the chosen volume instead: resolve
 	// this file's local number inside it. Without this a mis-pinned file in a
 	// collection has no fix at all — the per-row button is gated on a folder
 	// volume that a collection never has.
-	if volID := r.FormValue("repin_volume"); volID != "" {
-		src, volID, ok := decodeRepinVolume(volID, m.Source)
+	if repinVolume != "" {
+		src, volID, ok := decodeRepinVolume(repinVolume, m.Source)
 		if !ok {
-			http.Error(w, "unknown source", http.StatusBadRequest)
-			return
+			return ErrBadSource
 		}
 		issues, err := a.Store.ListIssues(seriesID)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
+			return err
 		}
 		number := ""
 		for _, iss := range issues {
@@ -474,8 +543,7 @@ func (a *Admin) handleMatchRepin(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if number == "" {
-			http.Error(w, "issue has no parsed number to match on", http.StatusBadRequest)
-			return
+			return ErrNoNumber
 		}
 		// Number first, then the standalone-trade fallback: ComicVine files a
 		// collected edition as a one-issue volume numbered 1, so a file
@@ -486,29 +554,14 @@ func (a *Admin) handleMatchRepin(w http.ResponseWriter, r *http.Request) {
 			target, err = a.Match.SoleIssueInVolume(src, volID)
 		}
 		if err != nil {
-			http.Error(w, fmt.Sprintf("volume %s has no issue #%s and is not a single-issue volume", volID, number), http.StatusBadRequest)
-			return
+			return notInVolumeError{volume: volID, number: number}
 		}
-		if err := a.Match.RepinIssue(issueID, src, strconv.FormatInt(target.IssueID, 10)); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if err := a.Match.Reverify(seriesID); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		http.Redirect(w, r, matchRedirectTarget(r), http.StatusSeeOther)
-		return
+		upstreamID, m.Source = strconv.FormatInt(target.IssueID, 10), src
 	}
 	if err := a.Match.RepinIssue(issueID, m.Source, upstreamID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return err
 	}
-	if err := a.Match.Reverify(seriesID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	http.Redirect(w, r, matchRedirectTarget(r), http.StatusSeeOther)
+	return a.Match.Reverify(seriesID)
 }
 
 func (a *Admin) handleMatchDontMatch(w http.ResponseWriter, r *http.Request) {
@@ -634,11 +687,20 @@ func (a *Admin) confirmBy(seriesID, by string) error {
 // — re-running the matcher alone skips confirmed series (match/runner.go),
 // so this is the only path that fixes already-confirmed rows.
 func (a *Admin) handleMatchWriteback(w http.ResponseWriter, r *http.Request) {
+	if _, err := a.enqueueWriteback(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/_admin/match", http.StatusSeeOther)
+}
+
+// enqueueWriteback re-applies series confirmed before the backfills existed,
+// then queues every confirmed series' issues. Returns the rows queued.
+func (a *Admin) enqueueWriteback() (int, error) {
 	if a.Match != nil {
 		ids, err := a.Store.ConfirmedSeriesMissingVolumeName()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
+			return 0, err
 		}
 		for _, id := range ids {
 			if err := a.Match.Apply(id); err != nil {
@@ -648,8 +710,7 @@ func (a *Admin) handleMatchWriteback(w http.ResponseWriter, r *http.Request) {
 
 		creatorIDs, err := a.Store.ConfirmedSeriesMissingCreatorIDs()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
+			return 0, err
 		}
 		for _, id := range creatorIDs {
 			if err := a.Match.Apply(id); err != nil {
@@ -657,11 +718,7 @@ func (a *Admin) handleMatchWriteback(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if _, err := a.Store.EnqueueWritebackForConfirmed(); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	http.Redirect(w, r, "/_admin/match", http.StatusSeeOther)
+	return a.Store.EnqueueWritebackForConfirmed()
 }
 
 // MatchSeriesDetailData is the review page for a single series: enough to

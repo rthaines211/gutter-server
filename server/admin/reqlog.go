@@ -3,9 +3,13 @@ package admin
 import (
 	"log"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 )
+
+// reqLogger writes to stderr only so request lines stay out of the server log ring.
+var reqLogger = log.New(os.Stderr, "", log.LstdFlags)
 
 type LogEntry struct {
 	Timestamp  time.Time
@@ -99,7 +103,7 @@ func (rl *RequestLog) Middleware(next http.Handler) http.Handler {
 		rec := &responseRecorder{ResponseWriter: w, status: 200}
 		next.ServeHTTP(rec, r)
 		dur := time.Since(start)
-		log.Printf("%s %s %d %s", r.Method, r.URL.Path, rec.status, dur.Round(time.Millisecond))
+		reqLogger.Printf("%s %s %d %s", r.Method, r.URL.Path, rec.status, dur.Round(time.Millisecond))
 		rl.Add(LogEntry{
 			Timestamp:  start,
 			Method:     r.Method,

@@ -55,6 +55,11 @@ type ScanState struct {
 	// pipelineRunning is true for the whole matching-pipeline run that
 	// follows a scan, so clients keep polling past is_scanning=false.
 	pipelineRunning atomic.Bool
+
+	// Events receives scan progress events (set by main); nil publishes nothing.
+	Events *EventHub
+
+	lastProgress time.Time // guarded by mu; throttles scan.progress
 }
 
 // IsScanning reports whether a scan is currently in progress, without the
@@ -77,7 +82,14 @@ func (ss *ScanState) IsOrganizeRunning() bool {
 
 // SetPipelineRunning records whether the matching pipeline is in flight.
 func (ss *ScanState) SetPipelineRunning(running bool) {
-	ss.pipelineRunning.Store(running)
+	if ss.pipelineRunning.Swap(running) == running {
+		return
+	}
+	typ := "pipeline.finished"
+	if running {
+		typ = "pipeline.started"
+	}
+	ss.Events.Publish(typ, map[string]any{})
 }
 
 // IsPipelineRunning reports whether the matching pipeline is in flight.
@@ -91,24 +103,45 @@ func NewScanState() *ScanState {
 
 func (ss *ScanState) StartScan() {
 	ss.mu.Lock()
-	defer ss.mu.Unlock()
 	ss.isScanning = true
 	ss.scanStartedAt = time.Now()
 	ss.scanned = 0
 	ss.total = 0
 	ss.logEntries = nil
+	ss.lastProgress = time.Time{}
+	ss.mu.Unlock()
+	ss.Events.Publish("scan.started", map[string]any{})
 }
 
 func (ss *ScanState) SetTotal(n int) {
 	ss.mu.Lock()
-	defer ss.mu.Unlock()
 	ss.total = n
+	scanned, total, ok := ss.progressLocked()
+	ss.mu.Unlock()
+	if ok {
+		ss.Events.Publish("scan.progress", map[string]int{"scanned": scanned, "total": total})
+	}
 }
 
 func (ss *ScanState) IncrScanned() {
 	ss.mu.Lock()
-	defer ss.mu.Unlock()
 	ss.scanned++
+	scanned, total, ok := ss.progressLocked()
+	ss.mu.Unlock()
+	if ok {
+		ss.Events.Publish("scan.progress", map[string]int{"scanned": scanned, "total": total})
+	}
+}
+
+// progressLocked reports whether a scan.progress event is due: at most one per
+// 250 ms, but always when the scan is complete. Caller holds ss.mu.
+func (ss *ScanState) progressLocked() (scanned, total int, ok bool) {
+	now := time.Now()
+	if ss.scanned != ss.total && now.Sub(ss.lastProgress) < 250*time.Millisecond {
+		return 0, 0, false
+	}
+	ss.lastProgress = now
+	return ss.scanned, ss.total, true
 }
 
 func (ss *ScanState) AddLog(level, message string) {
@@ -125,13 +158,18 @@ func (ss *ScanState) AddLog(level, message string) {
 
 func (ss *ScanState) FinishScan(result ScanResult) {
 	ss.mu.Lock()
-	defer ss.mu.Unlock()
 	ss.isScanning = false
 	ss.lastScanAt = time.Now()
 	ss.lastScanDuration = time.Since(ss.scanStartedAt)
 	ss.newCount = result.NewCount
 	ss.removedCount = result.RemovedCount
 	ss.warningCount = result.WarningCount
+	dur := ss.lastScanDuration
+	ss.mu.Unlock()
+	ss.Events.Publish("scan.finished", map[string]int64{
+		"new": int64(result.NewCount), "removed": int64(result.RemovedCount),
+		"warnings": int64(result.WarningCount), "duration_ms": dur.Milliseconds(),
+	})
 }
 
 func (ss *ScanState) Snapshot() ScanSnapshot {

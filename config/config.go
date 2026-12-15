@@ -200,6 +200,31 @@ func (c *Config) Save() error {
 	return os.Chmod(c.path, 0o600) // WriteFile keeps an existing file's mode
 }
 
+// SetWritebackEnabled flips the opt-in and persists it.
+func (c *Config) SetWritebackEnabled(on bool) error {
+	c.mu.Lock()
+	prev := c.WritebackDisabled
+	c.WritebackDisabled = !on
+	c.mu.Unlock()
+	if err := c.Save(); err != nil {
+		// Keep memory in line with the file: the caller won't start the worker.
+		c.mu.Lock()
+		c.WritebackDisabled = prev
+		c.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+// WritebackEnvLocked reports whether GUTTER_WRITEBACK was set at start, so the
+// file value (what Save would write) is not what is in effect.
+func (c *Config) WritebackEnvLocked() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	_, ok := c.fileVals["GUTTER_WRITEBACK"]
+	return ok
+}
+
 func (c *Config) AddDir(dir string) error {
 	c.mu.Lock()
 	for _, d := range c.ComicDirs {
@@ -221,9 +246,13 @@ func (c *Config) RemoveDir(dir string) error {
 	}
 	filtered := make([]string, 0, len(c.ComicDirs))
 	for _, d := range c.ComicDirs {
-		if d != dir {
+		if filepath.Clean(d) != filepath.Clean(dir) {
 			filtered = append(filtered, d)
 		}
+	}
+	if len(filtered) == 0 { // "/a" and "/a/" stored as the only two
+		c.mu.Unlock()
+		return fmt.Errorf("cannot remove last directory")
 	}
 	c.ComicDirs = filtered
 	c.mu.Unlock()

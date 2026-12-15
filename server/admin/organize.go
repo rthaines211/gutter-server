@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"sort"
@@ -137,22 +138,58 @@ func (a *Admin) handleOrganizeTemplates(w http.ResponseWriter, r *http.Request) 
 	http.Redirect(w, r, "/_admin/organize", http.StatusSeeOther)
 }
 
+// ErrBusy means another file-mutating subsystem holds the gate.
+var ErrBusy = errors.New("another file operation is in progress")
+
+// applyOrganize applies one series' plan under the organize gate. Callers
+// check a.Match != nil first; ErrBusy means the guard refused.
+func (a *Admin) applyOrganize(seriesID string) (*organize.Report, error) {
+	if !a.canStartOrganize() {
+		return nil, ErrBusy
+	}
+	release := func() {
+		if a.ScanState != nil {
+			a.ScanState.SetOrganizeRunning(false)
+		}
+		a.organizeRunning.Store(false)
+	}
+	if a.ScanState != nil {
+		a.ScanState.SetOrganizeRunning(true)
+	}
+	a.Events.Publish("organize.started", map[string]string{"series_id": seriesID})
+	rep, err := func() (organize.Report, error) {
+		// Release the gate before organize.finished goes out, so a client that
+		// reacts to it can start the next action without a 409. The defer
+		// also releases it if Apply panics.
+		defer release()
+		return a.organizer().Apply(seriesID)
+	}()
+	if err != nil {
+		a.Events.Publish("organize.finished", map[string]any{
+			"series_id": seriesID, "applied": 0, "skipped": 0, "errors": []string{err.Error()},
+		})
+		return nil, err
+	}
+	errs := rep.Errors
+	if errs == nil {
+		errs = []string{}
+	}
+	a.Events.Publish("organize.finished", map[string]any{
+		"series_id": seriesID, "applied": rep.Applied, "skipped": rep.Skipped, "errors": errs,
+	})
+	return &rep, nil
+}
+
 func (a *Admin) handleOrganizeApply(w http.ResponseWriter, r *http.Request) {
 	if a.Match == nil {
 		http.Error(w, "matching is disabled: set localcv_db_path", http.StatusPreconditionFailed)
 		return
 	}
-	if !a.canStartOrganize() {
+	rep, err := a.applyOrganize(r.FormValue("series_id"))
+	if errors.Is(err, ErrBusy) {
 		http.Redirect(w, r, "/_admin/organize?busy="+url.QueryEscape(a.busyReason()), http.StatusSeeOther)
 		return
 	}
-	defer a.organizeRunning.Store(false)
-	if a.ScanState != nil {
-		a.ScanState.SetOrganizeRunning(true)
-		defer a.ScanState.SetOrganizeRunning(false)
-	}
-
-	rep, err := a.organizer().Apply(r.FormValue("series_id"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

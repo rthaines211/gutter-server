@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -36,6 +37,8 @@ type Admin struct {
 	StartedAt  time.Time
 	RequestLog *RequestLog
 	ScanState  *ScanState
+	Events     *EventHub
+	ServerLog  *LineRing
 	Config     *config.Config
 	Match      *match.Runner
 	Scheduler  *Scheduler
@@ -65,6 +68,12 @@ type Admin struct {
 	// rewrite. It joins the same exclusion as match/organize/scan: no two
 	// subsystems mutate library files at once.
 	writebackRunning atomic.Bool
+
+	// NewWritebackWorker builds the background worker (set by main); wbWorker
+	// is the running one, nil when writeback is off. wbMu guards wbWorker.
+	NewWritebackWorker func() WritebackRunner
+	wbMu               sync.Mutex
+	wbWorker           WritebackRunner
 }
 
 // canStartMatchRun/canStartOrganize express the mutual exclusion between the
@@ -234,6 +243,7 @@ func New(st *store.Store, c *cache.LRU, comicDirs []string, coverDir string, dbP
 		StartedAt:  time.Now(),
 		RequestLog: rl,
 		ScanState:  ss,
+		Events:     NewEventHub(),
 		templates:  tmpl,
 	}, nil
 }

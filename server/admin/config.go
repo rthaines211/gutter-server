@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"runtime"
 	"time"
+
+	"github.com/rthaines211/gutter-server/store"
 )
 
 var secretLineRe = regexp.MustCompile(`(?m)^(\s*[\w-]*(?:_key|_token|_secret|_pass|password)\s*:\s*).+$`)
@@ -110,13 +112,33 @@ func (a *Admin) handleAddDir(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "dir is required", http.StatusBadRequest)
 		return
 	}
-	if err := a.Config.AddDir(dir); err != nil {
+	if err := a.addDir(dir); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	snap := a.Config.Snapshot()
-	a.ComicDirs = snap.ComicDirs
 	http.Redirect(w, r, "/_admin/config", http.StatusSeeOther)
+}
+
+// addDir and removeDir update the config, then the live library roots.
+func (a *Admin) addDir(dir string) error {
+	if err := a.Config.AddDir(dir); err != nil {
+		return err
+	}
+	a.syncDirs()
+	return nil
+}
+
+func (a *Admin) removeDir(dir string) error {
+	if err := a.Config.RemoveDir(dir); err != nil {
+		return err
+	}
+	a.syncDirs()
+	return nil
+}
+
+func (a *Admin) syncDirs() {
+	a.ComicDirs = a.Config.Snapshot().ComicDirs
+	store.SetLibraryRoots(a.ComicDirs)
 }
 
 func (a *Admin) handleRemoveDir(w http.ResponseWriter, r *http.Request) {
@@ -125,11 +147,9 @@ func (a *Admin) handleRemoveDir(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "dir is required", http.StatusBadRequest)
 		return
 	}
-	if err := a.Config.RemoveDir(dir); err != nil {
+	if err := a.removeDir(dir); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	snap := a.Config.Snapshot()
-	a.ComicDirs = snap.ComicDirs
 	http.Redirect(w, r, "/_admin/config", http.StatusSeeOther)
 }

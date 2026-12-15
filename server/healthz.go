@@ -33,7 +33,7 @@ func (s *Server) HandleHealthz(w http.ResponseWriter, r *http.Request) {
 	// must not flip the status, or the watcher would page "server down".
 	fmt.Fprintln(w, "ok")
 	fmt.Fprintf(w, "version: %s\n", admin.Version)
-	fmt.Fprintln(w, "capabilities: nested_series, sources, multi_root")
+	fmt.Fprintln(w, "capabilities: nested_series, sources, multi_root, admin_api, events, page_manifest, page_thumbnails, devices_seen, search")
 	if s.Admin != nil && s.Admin.ScanState != nil {
 		last := "none since start"
 		if t := s.Admin.ScanState.Snapshot().LastScanAt; !t.IsZero() {

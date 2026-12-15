@@ -78,6 +78,20 @@ func TestAddRemoveDir(t *testing.T) {
 	}
 }
 
+// RemoveDir matches cleaned paths, so "/a" and "/a/" are one folder and
+// removing it must not empty the list.
+func TestRemoveDirKeepsLastAcrossTrailingSlash(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	os.WriteFile(path, []byte("port: 8080\ncomic_dirs:\n  - /a\n  - /a/\n"), 0644)
+	cfg, _ := Load(path)
+	if err := cfg.RemoveDir("/a"); err == nil {
+		t.Fatal("expected error removing the only folder")
+	}
+	if len(cfg.ComicDirs) != 2 {
+		t.Fatalf("dirs = %v, want unchanged", cfg.ComicDirs)
+	}
+}
+
 func TestSaveRoundTripsLocalCVDBPath(t *testing.T) {
 	dir := t.TempDir()
 	path := dir + "/config.yaml"

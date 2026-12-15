@@ -31,6 +31,9 @@ type Worker struct {
 	gate         FileMutationGate
 	stop         chan struct{}
 	stopOnce     sync.Once
+
+	// OnResult, when set, is called after each job is marked done or errored.
+	OnResult func(comicID string, err error)
 }
 
 // New constructs a Worker. libraryRoots must contain all configured comic directories
@@ -80,11 +83,19 @@ func (w *Worker) Stop() {
 // ProcessOne claims and processes at most one writeback job. Returns true if a
 // job was attempted (whether it succeeded or failed), false if the queue is empty.
 func (w *Worker) ProcessOne() bool {
+	// end releases the gate. It runs before OnResult (below) so a listener
+	// reacting to the result sees the gate free; the defer is a backstop.
+	var once sync.Once
+	end := func() {
+		if w.gate != nil {
+			once.Do(w.gate.EndWriteback)
+		}
+	}
 	if w.gate != nil {
 		if !w.gate.BeginWriteback() {
 			return false // another mutator is active; treat as "no work", back off
 		}
-		defer w.gate.EndWriteback()
+		defer end()
 	}
 	comicID, ok, err := w.st.NextWritebackJob()
 	if err != nil || !ok {
@@ -103,6 +114,10 @@ func (w *Worker) ProcessOne() bool {
 		w.st.MarkWritebackError(effectiveID, err.Error())
 	} else {
 		w.st.MarkWritebackDone(effectiveID)
+	}
+	end()
+	if w.OnResult != nil {
+		w.OnResult(effectiveID, err)
 	}
 	return true
 }

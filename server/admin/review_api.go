@@ -47,6 +47,7 @@ func (a *Admin) RegisterAPI(mux *http.ServeMux) {
 	mux.HandleFunc("POST /review/{id}/confirm", a.apiReviewConfirm)
 	mux.HandleFunc("POST /review/{id}/volume", a.apiReviewVolume)
 	mux.HandleFunc("POST /review/{id}/dont-match", a.apiReviewDontMatch)
+	a.registerAdminAPI(mux)
 }
 
 func apiError(w http.ResponseWriter, status int, msg string) {
@@ -68,7 +69,8 @@ func apiFail(w http.ResponseWriter, err error) {
 		apiError(w, http.StatusNotFound, "series not found")
 	case errors.Is(err, ErrAlreadyConfirmed):
 		apiError(w, http.StatusConflict, "already confirmed")
-	case errors.Is(err, ErrNoVolume), errors.Is(err, ErrBadSource):
+	case errors.Is(err, ErrNoVolume), errors.Is(err, ErrBadSource), errors.Is(err, ErrNoIssueMatches),
+		errors.Is(err, ErrNoNumber), errors.Is(err, ErrNotInVolume), errors.Is(err, ErrRepinTarget):
 		apiError(w, http.StatusBadRequest, err.Error())
 	default:
 		log.Printf("review api: %v", err)
