@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/rthaines211/gutter-server/store"
@@ -33,6 +34,75 @@ func (a *Admin) registerAdminAPI(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /admin/dirs", a.apiDirsRemove)
 	mux.HandleFunc("GET /admin/jobs", a.apiJobs)
 	mux.HandleFunc("GET /admin/events", a.apiEvents)
+	mux.HandleFunc("GET /admin/logs", a.apiLogs)
+	mux.HandleFunc("GET /admin/activity", a.apiActivity)
+}
+
+// limitParam reads ?limit=, falling back to def and capped at max.
+func limitParam(r *http.Request, def, max int) int {
+	n, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || n <= 0 {
+		return def
+	}
+	return min(n, max)
+}
+
+func (a *Admin) apiLogs(w http.ResponseWriter, r *http.Request) {
+	n := limitParam(r, 200, 1000)
+	type reqJSON struct {
+		Time       time.Time `json:"time"`
+		Method     string    `json:"method"`
+		Path       string    `json:"path"`
+		Status     int       `json:"status"`
+		DurationMS int64     `json:"duration_ms"`
+	}
+	out := struct {
+		Server   []ServerLogLine `json:"server"`
+		Requests []reqJSON       `json:"requests"`
+	}{Server: []ServerLogLine{}, Requests: []reqJSON{}}
+	if a.ServerLog != nil {
+		out.Server = a.ServerLog.Recent(n)
+	}
+	if a.RequestLog != nil {
+		for _, e := range a.RequestLog.Recent(n) {
+			out.Requests = append(out.Requests, reqJSON{e.Timestamp, e.Method, e.Path, e.StatusCode, e.Duration.Milliseconds()})
+		}
+	}
+	apiJSON(w, out)
+}
+
+func (a *Admin) apiActivity(w http.ResponseWriter, r *http.Request) {
+	runs, err := a.Store.ListPipelineRuns(limitParam(r, 100, 500))
+	if err != nil {
+		apiFail(w, err)
+		return
+	}
+	type eventJSON struct {
+		SeriesID   string `json:"series_id"`
+		SeriesName string `json:"series_name"`
+		Kind       string `json:"kind"`
+		Detail     string `json:"detail"`
+	}
+	type runJSON struct {
+		ID            int64       `json:"id"`
+		StartedAt     time.Time   `json:"started_at"`
+		FinishedAt    time.Time   `json:"finished_at"`
+		SeriesCount   int         `json:"series_count"`
+		SkippedReason string      `json:"skipped_reason"`
+		Attention     bool        `json:"attention"`
+		Events        []eventJSON `json:"events"`
+	}
+	out := struct {
+		Runs []runJSON `json:"runs"`
+	}{Runs: []runJSON{}}
+	for _, run := range runs {
+		rj := runJSON{run.ID, time.UnixMilli(run.StartedAt), time.UnixMilli(run.FinishedAt), run.SeriesCount, run.SkippedReason, attention(run), []eventJSON{}}
+		for _, e := range run.Events {
+			rj.Events = append(rj.Events, eventJSON{e.SeriesID, e.SeriesName, e.Kind, e.Detail})
+		}
+		out.Runs = append(out.Runs, rj)
+	}
+	apiJSON(w, out)
 }
 
 // apiScheduleGet reports the stored interval in the canonical form the PUT

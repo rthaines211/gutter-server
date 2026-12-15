@@ -38,7 +38,8 @@ type Admin struct {
 	RequestLog *RequestLog
 	ScanState  *ScanState
 	Events     *EventHub
-	Config    *config.Config
+	ServerLog  *LineRing
+	Config     *config.Config
 	Match      *match.Runner
 	Scheduler  *Scheduler
 	// OnRun, when set, is called (in its own goroutine) with every recorded

@@ -100,6 +100,8 @@ var RouteRegistry = []RouteInfo{
 	{"DELETE", "/admin/dirs", "Admin API", "Remove a library folder (?dir=; never the last one)"},
 	{"GET", "/admin/jobs", "Admin API", "Snapshot of scan, match, organize and writeback jobs"},
 	{"GET", "/admin/events", "Admin API", "SSE stream: state frame, then job events, 25s keepalive"},
+	{"GET", "/admin/logs", "Admin API", "Server log lines and recent requests (?limit=, default 200, max 1000)"},
+	{"GET", "/admin/activity", "Admin API", "Pipeline runs with events (?limit=, default 100, max 500)"},
 	{"GET", "/_admin/", "Admin", "Admin console overview"},
 	{"GET", "/_admin/library", "Admin", "Admin library browser"},
 	{"GET", "/_admin/library/{id}", "Admin", "Admin series detail"},

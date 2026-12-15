@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -34,6 +35,11 @@ import (
 )
 
 func main() {
+	// Tee the logger into a ring the admin API serves; before config.Load so
+	// startup lines are captured.
+	serverLog := admin.NewLineRing(1000)
+	log.SetOutput(io.MultiWriter(os.Stderr, serverLog))
+
 	configPath := flag.String("config", "config.yaml", "path to config file")
 	var bookmarks stringList
 	flag.Var(&bookmarks, "bookmark", "macOS: file with bookmark data for a comics folder (repeat for each folder)")
@@ -220,6 +226,7 @@ func main() {
 	srv.Admin = adm
 	scanState.Events = adm.Events
 	adm.Config = cfg
+	adm.ServerLog = serverLog
 	adm.Match = matchRunner
 	adm.NewWritebackWorker = func() admin.WritebackRunner {
 		return writeback.New(db, cfg.ComicDirs, cfg.CoverDir, 500*time.Millisecond, adm)
