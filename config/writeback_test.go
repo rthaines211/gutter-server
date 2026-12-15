@@ -7,6 +7,7 @@ import (
 )
 
 func TestSetWritebackEnabledPersists(t *testing.T) {
+	t.Setenv("GUTTER_WRITEBACK", "") // an inherited value would override the file
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	os.WriteFile(path, []byte("port: 9090\n"), 0644)
 	cfg, err := Load(path)
@@ -29,6 +30,7 @@ func TestSetWritebackEnabledPersists(t *testing.T) {
 }
 
 func TestWritebackEnvLocked(t *testing.T) {
+	t.Setenv("GUTTER_WRITEBACK", "")
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	os.WriteFile(path, []byte("port: 9090\n"), 0644)
 	cfg, _ := Load(path)
