@@ -1,10 +1,14 @@
 package admin
 
 import (
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
+
+// secretRe matches query/form style secrets so no log source can leak them.
+var secretRe = regexp.MustCompile(`(?i)((?:api_key|apikey|token|password|secret)=)[^&\s"]+`)
 
 type ServerLogLine struct {
 	Time    time.Time `json:"time"`
@@ -31,7 +35,7 @@ func (r *LineRing) Write(p []byte) (int, error) {
 		if i < 0 {
 			break
 		}
-		r.lines = append(r.lines, ServerLogLine{Time: time.Now(), Message: r.partial[:i]})
+		r.lines = append(r.lines, ServerLogLine{Time: time.Now(), Message: secretRe.ReplaceAllString(r.partial[:i], "${1}REDACTED")})
 		r.partial = r.partial[i+1:]
 	}
 	// ponytail: copy-shift on overflow; fine at n=1000, use a real ring if n grows.

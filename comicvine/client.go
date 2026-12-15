@@ -99,7 +99,11 @@ func (c *Client) get(path string, params url.Values) (*envelope, error) {
 		req.Header.Set("User-Agent", "gutter-enrichment/1.0 (self-hosted)")
 		resp, err := c.http.Do(req)
 		if err != nil {
-			return nil, err
+			// *url.Error text embeds the full URL, api_key included.
+			if uerr, ok := err.(*url.Error); ok {
+				err = uerr.Err
+			}
+			return nil, fmt.Errorf("comicvine: GET %s: %w", path, err)
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {

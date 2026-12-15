@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/rthaines211/gutter-server/config"
 	"github.com/rthaines211/gutter-server/store"
 )
 
@@ -58,6 +61,48 @@ func TestAPILogsShape(t *testing.T) {
 	}
 	if len(out.Requests) != 1 || out.Requests[0]["status"] != float64(404) || out.Requests[0]["duration_ms"] != float64(1500) || out.Requests[0]["method"] != "GET" {
 		t.Fatalf("requests %+v", out.Requests)
+	}
+}
+
+func TestLineRingRedactsSecrets(t *testing.T) {
+	r := NewLineRing(10)
+	r.Write([]byte("Get \"https://x/api/?api_key=abc123&x=1\": boom password=hunter2\n"))
+	got := r.Recent(1)[0].Message
+	if strings.Contains(got, "abc123") || strings.Contains(got, "hunter2") {
+		t.Fatalf("secret leaked: %s", got)
+	}
+	if !strings.Contains(got, "api_key=REDACTED&x=1") || !strings.Contains(got, "password=REDACTED") {
+		t.Fatalf("rest of line lost: %s", got)
+	}
+}
+
+func TestAPILogsRequestsOldestFirst(t *testing.T) {
+	e := newReviewEnv(t)
+	e.a.RequestLog = NewRequestLog(10)
+	e.a.RequestLog.Add(LogEntry{Timestamp: time.Now(), Method: "GET", Path: "/first", StatusCode: 200})
+	e.a.RequestLog.Add(LogEntry{Timestamp: time.Now(), Method: "GET", Path: "/second", StatusCode: 200})
+	var out struct {
+		Requests []map[string]any `json:"requests"`
+	}
+	getJSON(t, e, "/admin/logs", &out)
+	if len(out.Requests) != 2 || out.Requests[0]["path"] != "/first" || out.Requests[1]["path"] != "/second" {
+		t.Fatalf("order %+v", out.Requests)
+	}
+}
+
+func TestAPIDirsAddCleansPath(t *testing.T) {
+	e := newReviewEnv(t)
+	cfg, err := config.Load(filepath.Join(t.TempDir(), "c.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.a.Config = cfg
+	d := t.TempDir()
+	if w := e.do("POST", "/admin/dirs", `{"dir":"`+d+`"}`); w.Code != 200 {
+		t.Fatalf("first add %d %s", w.Code, w.Body)
+	}
+	if w := e.do("POST", "/admin/dirs", `{"dir":"`+d+`/"}`); w.Code != 400 {
+		t.Fatalf("trailing slash should dup, got %d %s", w.Code, w.Body)
 	}
 }
 

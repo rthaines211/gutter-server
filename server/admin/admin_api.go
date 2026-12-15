@@ -64,7 +64,9 @@ func (a *Admin) apiLogs(w http.ResponseWriter, r *http.Request) {
 		out.Server = a.ServerLog.Recent(n)
 	}
 	if a.RequestLog != nil {
-		for _, e := range a.RequestLog.Recent(n) {
+		recent := a.RequestLog.Recent(n) // newest first; the API is oldest first like "server"
+		for i := len(recent) - 1; i >= 0; i-- {
+			e := recent[i]
 			out.Requests = append(out.Requests, reqJSON{e.Timestamp, e.Method, e.Path, e.StatusCode, e.Duration.Milliseconds()})
 		}
 	}
@@ -146,6 +148,7 @@ func (a *Admin) apiDirsAdd(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
+	body.Dir = filepath.Clean(body.Dir)
 	if !filepath.IsAbs(body.Dir) {
 		apiError(w, http.StatusBadRequest, "dir must be an absolute path")
 		return
@@ -162,7 +165,7 @@ func (a *Admin) apiDirsAdd(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Admin) apiDirsRemove(w http.ResponseWriter, r *http.Request) {
-	if err := a.removeDir(r.URL.Query().Get("dir")); err != nil {
+	if err := a.removeDir(filepath.Clean(r.URL.Query().Get("dir"))); err != nil {
 		apiError(w, http.StatusBadRequest, err.Error())
 		return
 	}

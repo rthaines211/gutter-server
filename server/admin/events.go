@@ -106,7 +106,10 @@ func (a *Admin) apiEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	// The server-wide WriteTimeout would cut this stream off; ignored error:
 	// only writers without a real connection (tests) fail here.
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	rc := http.NewResponseController(w)
+	// Each write re-arms a short deadline so a vanished peer can't pin this goroutine.
+	arm := func() { _ = rc.SetWriteDeadline(time.Now().Add(eventsKeepalive + 10*time.Second)) }
+	arm()
 	w.WriteHeader(http.StatusOK)
 
 	send := func(typ string, data any) bool {
@@ -114,6 +117,7 @@ func (a *Admin) apiEvents(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return true // skip an unencodable event, keep the stream
 		}
+		arm()
 		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", typ, b); err != nil {
 			return false
 		}
@@ -134,6 +138,7 @@ func (a *Admin) apiEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-tick.C:
+			arm()
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
 				return
 			}
