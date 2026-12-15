@@ -1,0 +1,188 @@
+package admin
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/rthaines211/gutter-server/store"
+)
+
+func decodeMap(t *testing.T, body []byte) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(body, &m); err != nil {
+		t.Fatalf("bad json %q: %v", body, err)
+	}
+	return m
+}
+
+func TestAPIMatchRunBusyWhenOrganizing(t *testing.T) {
+	e := newReviewEnv(t)
+	called := false
+	e.a.runMatch = func(context.Context) error { called = true; return nil }
+	e.a.organizeRunning.Store(true)
+
+	w := e.do("POST", "/admin/match/run", "")
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	m := decodeMap(t, w.Body.Bytes())
+	if m["error"] != "busy" || m["reason"] != "an organize apply is already running" {
+		t.Fatalf("body = %v", m)
+	}
+	if called {
+		t.Fatal("runMatch was called while organize held the gate")
+	}
+}
+
+func TestAPIMatchRunStartsOnce(t *testing.T) {
+	e := newReviewEnv(t)
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+	e.a.runMatch = func(context.Context) error { started <- struct{}{}; <-release; return nil }
+
+	w := e.do("POST", "/admin/match/run", "")
+	if w.Code != http.StatusAccepted || decodeMap(t, w.Body.Bytes())["started"] != true {
+		t.Fatalf("first run = %d: %s", w.Code, w.Body)
+	}
+	<-started
+
+	w = e.do("POST", "/admin/match/run", "")
+	if w.Code != http.StatusConflict {
+		t.Fatalf("second run = %d: %s", w.Code, w.Body)
+	}
+	if got := decodeMap(t, w.Body.Bytes())["reason"]; got != "a match run is in progress" {
+		t.Fatalf("reason = %v", got)
+	}
+
+	close(release)
+	deadline := time.Now().Add(2 * time.Second)
+	for e.a.matchRunning.Load() {
+		if time.Now().After(deadline) {
+			t.Fatal("matchRunning never released")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestAPIConfirmAllCounts(t *testing.T) {
+	e := newReviewEnv(t)
+	e.seed(t, "Saga", store.MatchStateHighConfidence, "49019", "317966")
+	e.seed(t, "Empty", store.MatchStateHighConfidence, "", "")
+
+	w := e.do("POST", "/admin/match/confirm-all", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	m := decodeMap(t, w.Body.Bytes())
+	if m["confirmed"] != float64(1) || m["failed"] != float64(1) || m["total"] != float64(2) {
+		t.Fatalf("counts = %v", m)
+	}
+	if s, _ := m["first_error"].(string); s == "" {
+		t.Fatalf("first_error empty: %v", m)
+	}
+}
+
+func TestAPIUnconfirm(t *testing.T) {
+	e := newReviewEnv(t)
+	id, _ := e.seed(t, "Saga", store.MatchStateConfirmed, "49019", "317966")
+
+	if w := e.do("POST", "/admin/match/"+id+"/unconfirm", ""); w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	m, err := e.st.GetSeriesMatch(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.State != store.MatchStateHighConfidence {
+		t.Fatalf("state = %s", m.State)
+	}
+	if w := e.do("POST", "/admin/match/nope/unconfirm", ""); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown id = %d: %s", w.Code, w.Body)
+	}
+}
+
+func TestAPISetVolumeRefusedWhenConfirmed(t *testing.T) {
+	e := newReviewEnv(t)
+	id, _ := e.seed(t, "Saga", store.MatchStateConfirmed, "49019", "317966")
+	w := e.do("POST", "/admin/match/"+id+"/volume", `{"volume_id":"49019"}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+}
+
+func TestAPISetVolumePinsWithoutConfirming(t *testing.T) {
+	e := newReviewEnv(t)
+	id, _ := e.seed(t, "Saga", store.MatchStateAmbiguous, "", "317966")
+	w := e.do("POST", "/admin/match/"+id+"/volume", `{"source":"comicvine","volume_id":"49019"}`)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	m, err := e.st.GetSeriesMatch(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.VolumeID != "49019" || m.State == store.MatchStateConfirmed {
+		t.Fatalf("match = %+v", m)
+	}
+}
+
+func TestAPIMarkCollectionNoIssueMatches(t *testing.T) {
+	e := newReviewEnv(t)
+	id, _ := e.seed(t, "Bare", store.MatchStateNoMatch, "", "")
+	w := e.do("POST", "/admin/match/"+id+"/collection", "")
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+}
+
+func TestAPIMarkCollection(t *testing.T) {
+	e := newReviewEnv(t)
+	id, _ := e.seed(t, "Saga", store.MatchStateAmbiguous, "49019", "317966")
+	if w := e.do("POST", "/admin/match/"+id+"/collection", ""); w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	m, _ := e.st.GetSeriesMatch(id)
+	if m.State != store.MatchStateCollection || m.VolumeID != "" {
+		t.Fatalf("match = %+v", m)
+	}
+}
+
+func TestAPIRepinNeedsTarget(t *testing.T) {
+	e := newReviewEnv(t)
+	id, issue := e.seed(t, "Saga", store.MatchStateAmbiguous, "49019", "317966")
+	w := e.do("POST", "/admin/match/"+id+"/repin", `{"issue_id":"`+issue+`"}`)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	if got := decodeMap(t, w.Body.Bytes())["error"]; got != "upstream_id or repin_volume required" {
+		t.Fatalf("error = %v", got)
+	}
+}
+
+func TestAPIRepinUpstream(t *testing.T) {
+	e := newReviewEnv(t)
+	id, issue := e.seed(t, "Saga", store.MatchStateAmbiguous, "49019", "317966")
+	w := e.do("POST", "/admin/match/"+id+"/repin", `{"issue_id":"`+issue+`","upstream_id":"317967"}`)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+}
+
+func TestAPIMatchOff(t *testing.T) {
+	e := newReviewEnv(t)
+	id, issue := e.seed(t, "Saga", store.MatchStateAmbiguous, "49019", "317966")
+	e.a.Match = nil
+	for _, c := range []struct{ path, body string }{
+		{"/admin/match/run", ""},
+		{"/admin/match/" + id + "/volume", `{"volume_id":"49019"}`},
+		{"/admin/match/" + id + "/repin", `{"issue_id":"` + issue + `","upstream_id":"1"}`},
+	} {
+		if w := e.do("POST", c.path, c.body); w.Code != http.StatusPreconditionFailed {
+			t.Errorf("%s = %d, want 412", c.path, w.Code)
+		}
+	}
+}

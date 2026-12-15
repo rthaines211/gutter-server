@@ -12,7 +12,7 @@ func TestRouteRegistryMatchesMux(t *testing.T) {
 	}
 	listed := map[string]bool{}
 	for _, ri := range RouteRegistry {
-		if ri.Group == "Admin" || ri.Group == "Review" {
+		if ri.Group == "Admin" || ri.Group == "Review" || ri.Group == "Admin API" {
 			continue // registered separately via s.Admin.Register / RegisterAPI
 		}
 		listed[ri.Method+" "+ri.Path] = true
