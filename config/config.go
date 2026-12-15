@@ -203,9 +203,17 @@ func (c *Config) Save() error {
 // SetWritebackEnabled flips the opt-in and persists it.
 func (c *Config) SetWritebackEnabled(on bool) error {
 	c.mu.Lock()
+	prev := c.WritebackDisabled
 	c.WritebackDisabled = !on
 	c.mu.Unlock()
-	return c.Save()
+	if err := c.Save(); err != nil {
+		// Keep memory in line with the file: the caller won't start the worker.
+		c.mu.Lock()
+		c.WritebackDisabled = prev
+		c.mu.Unlock()
+		return err
+	}
+	return nil
 }
 
 // WritebackEnvLocked reports whether GUTTER_WRITEBACK was set at start, so the

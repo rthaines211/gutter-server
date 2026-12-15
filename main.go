@@ -229,7 +229,8 @@ func main() {
 	adm.ServerLog = serverLog
 	adm.Match = matchRunner
 	adm.NewWritebackWorker = func() admin.WritebackRunner {
-		return writeback.New(db, cfg.ComicDirs, cfg.CoverDir, 500*time.Millisecond, adm)
+		snap := cfg.Snapshot() // the console's folder handlers edit cfg live
+		return writeback.New(db, snap.ComicDirs, snap.CoverDir, 500*time.Millisecond, adm)
 	}
 
 	// Local, not cfg: a console Save must never persist the read-only probe.

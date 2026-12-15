@@ -35,6 +35,7 @@ func wbEnv(t *testing.T) (*reviewEnv, *fakeWB, string) {
 }
 
 func TestAPIWritebackToggle(t *testing.T) {
+	t.Setenv("GUTTER_WRITEBACK", "") // an inherited value would lock the toggle
 	e, f, _ := wbEnv(t)
 	if w := e.do("PUT", "/admin/writeback", `{"enabled":true}`); w.Code != 200 {
 		t.Fatalf("status = %d: %s", w.Code, w.Body)
@@ -62,6 +63,7 @@ func TestAPIWritebackToggle(t *testing.T) {
 }
 
 func TestAPIWritebackReadOnly(t *testing.T) {
+	t.Setenv("GUTTER_WRITEBACK", "")
 	e, f, path := wbEnv(t)
 	dir := e.a.ComicDirs[0]
 	if err := os.Chmod(dir, 0o555); err != nil {
