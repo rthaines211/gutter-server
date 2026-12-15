@@ -681,11 +681,20 @@ func (a *Admin) confirmBy(seriesID, by string) error {
 // — re-running the matcher alone skips confirmed series (match/runner.go),
 // so this is the only path that fixes already-confirmed rows.
 func (a *Admin) handleMatchWriteback(w http.ResponseWriter, r *http.Request) {
+	if _, err := a.enqueueWriteback(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/_admin/match", http.StatusSeeOther)
+}
+
+// enqueueWriteback re-applies series confirmed before the backfills existed,
+// then queues every confirmed series' issues. Returns the rows queued.
+func (a *Admin) enqueueWriteback() (int, error) {
 	if a.Match != nil {
 		ids, err := a.Store.ConfirmedSeriesMissingVolumeName()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
+			return 0, err
 		}
 		for _, id := range ids {
 			if err := a.Match.Apply(id); err != nil {
@@ -695,8 +704,7 @@ func (a *Admin) handleMatchWriteback(w http.ResponseWriter, r *http.Request) {
 
 		creatorIDs, err := a.Store.ConfirmedSeriesMissingCreatorIDs()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
+			return 0, err
 		}
 		for _, id := range creatorIDs {
 			if err := a.Match.Apply(id); err != nil {
@@ -704,11 +712,7 @@ func (a *Admin) handleMatchWriteback(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if _, err := a.Store.EnqueueWritebackForConfirmed(); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	http.Redirect(w, r, "/_admin/match", http.StatusSeeOther)
+	return a.Store.EnqueueWritebackForConfirmed()
 }
 
 // MatchSeriesDetailData is the review page for a single series: enough to

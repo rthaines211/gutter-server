@@ -31,6 +31,9 @@ type Worker struct {
 	gate         FileMutationGate
 	stop         chan struct{}
 	stopOnce     sync.Once
+
+	// OnResult, when set, is called after each job is marked done or errored.
+	OnResult func(comicID string, err error)
 }
 
 // New constructs a Worker. libraryRoots must contain all configured comic directories
@@ -103,6 +106,9 @@ func (w *Worker) ProcessOne() bool {
 		w.st.MarkWritebackError(effectiveID, err.Error())
 	} else {
 		w.st.MarkWritebackDone(effectiveID)
+	}
+	if w.OnResult != nil {
+		w.OnResult(effectiveID, err)
 	}
 	return true
 }

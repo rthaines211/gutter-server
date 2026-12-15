@@ -200,6 +200,23 @@ func (c *Config) Save() error {
 	return os.Chmod(c.path, 0o600) // WriteFile keeps an existing file's mode
 }
 
+// SetWritebackEnabled flips the opt-in and persists it.
+func (c *Config) SetWritebackEnabled(on bool) error {
+	c.mu.Lock()
+	c.WritebackDisabled = !on
+	c.mu.Unlock()
+	return c.Save()
+}
+
+// WritebackEnvLocked reports whether GUTTER_WRITEBACK was set at start, so the
+// file value (what Save would write) is not what is in effect.
+func (c *Config) WritebackEnvLocked() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	_, ok := c.fileVals["GUTTER_WRITEBACK"]
+	return ok
+}
+
 func (c *Config) AddDir(dir string) error {
 	c.mu.Lock()
 	for _, d := range c.ComicDirs {

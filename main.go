@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -219,20 +220,23 @@ func main() {
 	srv.Admin = adm
 	adm.Config = cfg
 	adm.Match = matchRunner
+	adm.NewWritebackWorker = func() admin.WritebackRunner {
+		return writeback.New(db, cfg.ComicDirs, cfg.CoverDir, 500*time.Millisecond, adm)
+	}
 
 	// Local, not cfg: a console Save must never persist the read-only probe.
 	if len(cfg.ComicDirs) == 0 {
 		log.Printf("writeback: worker not started (no comic_dirs configured)")
 	} else if cfg.WritebackDisabled {
 		log.Printf("writeback: off (opt in with GUTTER_WRITEBACK=true and a read-write mount)")
-	} else if !writeback.Writable(cfg.ComicDirs) {
+	} else if err := adm.SetWritebackEnabled(true, false); errors.Is(err, admin.ErrReadOnly) {
 		log.Printf("writeback: off (library is read-only)")
+	} else if err != nil {
+		log.Printf("writeback: off (%v)", err)
 	} else {
-		wbWorker := writeback.New(db, cfg.ComicDirs, cfg.CoverDir, 500*time.Millisecond, adm)
-		wbWorker.Start()
-		defer wbWorker.Stop()
 		log.Printf("writeback: worker started (library_roots=%v)", cfg.ComicDirs)
 	}
+	defer adm.SetWritebackEnabled(false, false)
 	// Push stays off unless the config carries a full push: block, so dev
 	// and staging never notify the real devices.
 	var notifier *notify.Notifier

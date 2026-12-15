@@ -20,6 +20,9 @@ func (a *Admin) registerAdminAPI(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/match/{id}/repin", a.apiMatchRepin)
 	mux.HandleFunc("GET /admin/organize/plan", a.apiOrganizePlan)
 	mux.HandleFunc("POST /admin/organize/apply", a.apiOrganizeApply)
+	mux.HandleFunc("GET /admin/writeback", a.apiWritebackStatus)
+	mux.HandleFunc("PUT /admin/writeback", a.apiWritebackSet)
+	mux.HandleFunc("POST /admin/writeback/enqueue", a.apiWritebackEnqueue)
 }
 
 // Organize types carry no JSON tags, so the API maps them to these DTOs.

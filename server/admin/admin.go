@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -65,6 +66,12 @@ type Admin struct {
 	// rewrite. It joins the same exclusion as match/organize/scan: no two
 	// subsystems mutate library files at once.
 	writebackRunning atomic.Bool
+
+	// NewWritebackWorker builds the background worker (set by main); wbWorker
+	// is the running one, nil when writeback is off. wbMu guards wbWorker.
+	NewWritebackWorker func() WritebackRunner
+	wbMu               sync.Mutex
+	wbWorker           WritebackRunner
 }
 
 // canStartMatchRun/canStartOrganize express the mutual exclusion between the
