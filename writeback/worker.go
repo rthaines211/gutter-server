@@ -25,7 +25,7 @@ type FileMutationGate interface {
 // archive files for queued writeback jobs.
 type Worker struct {
 	st           *store.Store
-	libraryRoots []string // all configured comic directories; file paths are probed in order
+	libraryRoots []string // all configured comic directories (temp sweep)
 	coverDir     string
 	pause        time.Duration
 	gate         FileMutationGate
@@ -34,7 +34,7 @@ type Worker struct {
 }
 
 // New constructs a Worker. libraryRoots must contain all configured comic directories
-// (cfg.ComicDirs); the worker probes each root with os.Stat to find the actual file.
+// (cfg.ComicDirs); it sweeps their temp files. Comic paths come from the store.
 // Start() must be called to begin processing. gate coordinates with scan/match/organize
 // so writeback doesn't rewrite a file another subsystem is mutating; nil means always-allowed.
 func New(st *store.Store, libraryRoots []string, coverDir string, pause time.Duration, gate FileMutationGate) *Worker {
@@ -115,26 +115,9 @@ func (w *Worker) process(comicID string) (string, error) {
 		return comicID, err
 	}
 
-	// Probe each library root to find the actual file — supports multi-root libraries.
-	// Known limitation: concurrent folder-rename endpoints may move the file between
-	// the Stat probe and the subsequent archive open (single-user deployment; revisit
-	// if multi-user access is ever needed).
-	path := ""
-	for _, root := range w.libraryRoots {
-		candidate := filepath.Join(root, src.FolderName, src.Filename)
-		if _, err := os.Stat(candidate); err == nil {
-			path = candidate
-			break
-		}
-	}
-	if path == "" {
-		// No root contained the file; fall back to first root so errors are useful.
-		if len(w.libraryRoots) > 0 {
-			path = filepath.Join(w.libraryRoots[0], src.FolderName, src.Filename)
-		} else {
-			path = filepath.Join(src.FolderName, src.Filename)
-		}
-	}
+	// The issue's own folder, from its series' folder_path. Probing every
+	// root by folder name could hit a same-named folder in another root.
+	path := filepath.Join(src.Dir, src.Filename)
 
 	// PDFs have no ComicInfo.xml — DB-only metadata is the whole story for PDFs.
 	if strings.EqualFold(filepath.Ext(path), ".pdf") {
@@ -155,7 +138,7 @@ func (w *Worker) process(comicID string) (string, error) {
 			return comicID, err
 		}
 		newFilename := filepath.Base(newPath)
-		newID := store.PathToID(filepath.Join(src.FolderName, newFilename))
+		newID := store.PathToID(filepath.ToSlash(filepath.Join(src.FolderName, newFilename)))
 		if err := w.st.MigrateComicIDFull(comicID, newID, newFilename); err != nil {
 			return comicID, err
 		}

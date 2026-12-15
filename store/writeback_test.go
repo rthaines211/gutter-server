@@ -243,3 +243,12 @@ func TestWritebackSourceKeepsCanonicalYearVerbatim(t *testing.T) {
 		t.Errorf("SeriesName = %q, want Foo (1999)", src.SeriesName)
 	}
 }
+
+func TestIssueDirRejectsEscapingID(t *testing.T) {
+	SetLibraryRoots([]string{"/lib"})
+	t.Cleanup(func() { SetLibraryRoots(nil) })
+	id := PathToID("../../etc/x.cbz")
+	if got := IssueDir("/lib/A", id, "x.cbz"); got != "/lib/A" {
+		t.Fatalf("IssueDir = %q, want the series folder", got)
+	}
+}

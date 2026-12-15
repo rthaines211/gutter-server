@@ -28,8 +28,11 @@ func stripYearSuffix(name string) string {
 func IssueDir(seriesFolder, issueID, filename string) string {
 	b, err := base64.RawURLEncoding.DecodeString(issueID)
 	rel := string(b)
-	if err != nil || filepath.Base(rel) != filename || filepath.Dir(rel) == "." {
+	if err != nil || !filepath.IsLocal(rel) || filepath.Base(rel) != filename || filepath.Dir(rel) == "." {
 		return seriesFolder
+	}
+	if root, ok := RootOf(seriesFolder); ok {
+		return filepath.Join(root, filepath.Dir(rel))
 	}
 	return filepath.Join(filepath.Dir(seriesFolder), filepath.Dir(rel))
 }
@@ -58,9 +61,11 @@ func (s *Store) ComicExists(id string) bool {
 type WritebackSource struct {
 	SeriesID   string
 	SeriesName string
-	// FolderName is the base name of the folder holding the file (IssueDir) —
-	// the single directory component that the worker joins with libraryRoot
-	// to build the absolute comic path.
+	// Dir is the absolute folder holding the file (IssueDir); the worker
+	// opens Dir/Filename and never probes other roots.
+	Dir string
+	// FolderName is Dir relative to its library root (the issue id's folder
+	// part; just the base name for a top-level series).
 	FolderName string
 	// InTwinFolder: the file lives in a downloader's twin folder, not the
 	// series' primary folder, and must keep its name.
@@ -134,10 +139,15 @@ func (s *Store) WritebackSource(comicID string) (*WritebackSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Reduce the series' absolute folder_path to the base name of the issue's
-	// own folder — the worker joins libraryRoot + FolderName.
+	// Resolve the issue's own folder from the series' absolute folder_path.
 	src.InTwinFolder = InTwinFolder(src.FolderName, comicID, src.Filename)
-	src.FolderName = filepath.Base(IssueDir(src.FolderName, comicID, src.Filename))
+	src.Dir = IssueDir(src.FolderName, comicID, src.Filename)
+	src.FolderName = filepath.Base(src.Dir)
+	if root, ok := RootOf(src.Dir); ok {
+		if rel, err := filepath.Rel(root, src.Dir); err == nil {
+			src.FolderName = rel
+		}
+	}
 	// <Series> is the canonical volume name, verbatim; a folder name stands
 	// in without its "(YYYY)" — the year belongs in <Volume>/<Year>.
 	if volumeName != "" {

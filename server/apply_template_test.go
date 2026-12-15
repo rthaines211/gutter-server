@@ -391,3 +391,35 @@ func mustNotExist(t *testing.T, path string) {
 		t.Errorf("expected file to NOT exist: %s", path)
 	}
 }
+
+func TestApplyTemplateRefusesNested(t *testing.T) {
+	srv, seriesID, libRoot := setupApplyTemplateServer(t)
+	// Move the series into a nested folder and point the series row at it.
+	nested := filepath.Join(libRoot, "Pub", "Test Series")
+	if err := os.MkdirAll(filepath.Dir(nested), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(libRoot, "Test Series"), nested); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Store.UpsertSeries(store.Series{ID: seriesID, Name: "Test Series", FolderPath: nested, IssueCount: 2}); err != nil {
+		t.Fatal(err)
+	}
+	store.SetLibraryRoots([]string{libRoot})
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
+
+	for _, url := range []string{"/series/x/apply-template?dry_run=1", "/series/x/apply-template"} {
+		req := httptest.NewRequest(http.MethodPost, url, nil)
+		req.SetPathValue("id", seriesID)
+		rec := httptest.NewRecorder()
+		srv.HandleApplyTemplate(rec, req)
+		if rec.Code != http.StatusConflict || !bytes.Contains(rec.Body.Bytes(), []byte("nested folder")) {
+			t.Fatalf("%s: want 409 nested refusal, got %d: %s", url, rec.Code, rec.Body.String())
+		}
+	}
+	for _, f := range []string{"old1.cbz", "old2.cbz"} {
+		if _, err := os.Stat(filepath.Join(nested, f)); err != nil {
+			t.Fatalf("%s should be unchanged: %v", f, err)
+		}
+	}
+}
