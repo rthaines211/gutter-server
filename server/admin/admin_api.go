@@ -2,6 +2,7 @@ package admin
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/rthaines211/gutter-server/store"
@@ -17,6 +18,82 @@ func (a *Admin) registerAdminAPI(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/match/{id}/volume", a.apiMatchVolume)
 	mux.HandleFunc("POST /admin/match/{id}/collection", a.apiMatchCollection)
 	mux.HandleFunc("POST /admin/match/{id}/repin", a.apiMatchRepin)
+	mux.HandleFunc("GET /admin/organize/plan", a.apiOrganizePlan)
+	mux.HandleFunc("POST /admin/organize/apply", a.apiOrganizeApply)
+}
+
+// Organize types carry no JSON tags, so the API maps them to these DTOs.
+type OrganizeOpJSON struct {
+	Kind    string `json:"kind"`
+	IssueID string `json:"issue_id"`
+	Old     string `json:"old"`
+	New     string `json:"new"`
+	Reason  string `json:"reason"`
+}
+
+type OrganizeSeriesJSON struct {
+	SeriesID   string           `json:"series_id"`
+	SeriesName string           `json:"series_name"`
+	Ops        []OrganizeOpJSON `json:"ops"`
+}
+
+type OrganizePlanJSON struct {
+	Series []OrganizeSeriesJSON `json:"series"`
+	Totals struct {
+		FolderRenames int `json:"folder_renames"`
+		Moves         int `json:"moves"`
+		Renames       int `json:"renames"`
+		Flags         int `json:"flags"`
+	} `json:"totals"`
+}
+
+func (a *Admin) apiOrganizePlan(w http.ResponseWriter, r *http.Request) {
+	if !a.matchingOn(w) {
+		return
+	}
+	plan, err := a.organizer().Plan()
+	if err != nil {
+		apiFail(w, err)
+		return
+	}
+	out := OrganizePlanJSON{Series: []OrganizeSeriesJSON{}}
+	out.Totals.FolderRenames, out.Totals.Moves = plan.FolderRenames, plan.Moves
+	out.Totals.Renames, out.Totals.Flags = plan.Renames, plan.Flags
+	for _, sp := range plan.Series {
+		s := OrganizeSeriesJSON{SeriesID: sp.SeriesID, SeriesName: sp.SeriesName, Ops: []OrganizeOpJSON{}}
+		for _, op := range sp.Ops {
+			s.Ops = append(s.Ops, OrganizeOpJSON{string(op.Kind), op.IssueID, op.Old, op.New, op.Reason})
+		}
+		out.Series = append(out.Series, s)
+	}
+	apiJSON(w, out)
+}
+
+func (a *Admin) apiOrganizeApply(w http.ResponseWriter, r *http.Request) {
+	if !a.matchingOn(w) {
+		return
+	}
+	var body struct {
+		SeriesID string `json:"series_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SeriesID == "" {
+		apiError(w, http.StatusBadRequest, "series_id required")
+		return
+	}
+	rep, err := a.applyOrganize(body.SeriesID)
+	if errors.Is(err, ErrBusy) {
+		apiBusy(w, a.busyReason())
+		return
+	}
+	if err != nil {
+		apiFail(w, err)
+		return
+	}
+	errs := rep.Errors
+	if errs == nil {
+		errs = []string{}
+	}
+	apiJSON(w, map[string]any{"applied": rep.Applied, "skipped": rep.Skipped, "errors": errs})
 }
 
 // apiBusy reports a refused file-mutating action: 409 with the holder's name.

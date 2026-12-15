@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,94 @@ func TestAPIMatchRunBusyWhenOrganizing(t *testing.T) {
 	}
 	if called {
 		t.Fatal("runMatch was called while organize held the gate")
+	}
+}
+
+func TestAPIOrganizeApplyRequiresSeries(t *testing.T) {
+	e := newReviewEnv(t)
+	w := e.do("POST", "/admin/organize/apply", "")
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	if e.a.organizeRunning.Load() {
+		t.Fatal("organize gate left held")
+	}
+}
+
+func TestAPIOrganizeApplyBusyWhenMatching(t *testing.T) {
+	e := newReviewEnv(t)
+	e.a.matchRunning.Store(true)
+	w := e.do("POST", "/admin/organize/apply", `{"series_id":"x"}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	m := decodeMap(t, w.Body.Bytes())
+	if m["error"] != "busy" || m["reason"] != "a match run is in progress" {
+		t.Fatalf("body = %v", m)
+	}
+}
+
+func TestAPIOrganizeApplyBusyWhenScanning(t *testing.T) {
+	e := newReviewEnv(t)
+	e.a.ScanState.StartScan()
+	w := e.do("POST", "/admin/organize/apply", `{"series_id":"x"}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	if got := decodeMap(t, w.Body.Bytes())["reason"]; got != "a library scan is in progress" {
+		t.Fatalf("reason = %v", got)
+	}
+}
+
+func TestAPIOrganizeApplyReportsEmptyErrors(t *testing.T) {
+	e := newReviewEnv(t)
+	w := e.do("POST", "/admin/organize/apply", `{"series_id":"nothing-here"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	m := decodeMap(t, w.Body.Bytes())
+	if errs, ok := m["errors"].([]any); !ok || len(errs) != 0 {
+		t.Fatalf("errors = %v", m["errors"])
+	}
+	if e.a.organizeRunning.Load() {
+		t.Fatal("organize gate left held")
+	}
+}
+
+func TestAPIOrganizePlanShape(t *testing.T) {
+	e := newReviewEnv(t)
+	if err := e.st.UpsertSeries(store.Series{ID: "saga-v1", Name: "saga v1", FolderPath: "/lib/saga v1", IssueCount: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.ReplaceIssues("saga-v1", []store.Issue{{ID: "i1", SeriesID: "saga-v1", Filename: "Saga #001 (2012).cbz", Number: "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.UpsertSeriesMatch(store.SeriesMatch{SeriesID: "saga-v1", Source: store.SourceComicVine, VolumeID: "49019", State: store.MatchStateConfirmed, Method: "manual", UpdatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.UpsertIssueMatch(store.IssueMatch{IssueID: "i1", Source: store.SourceComicVine, UpstreamID: "317966", State: store.MatchStateConfirmed, Method: "manual"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SaveRenameTemplates(map[string]string{"default": "{series} #{number:03} ({year})"}); err != nil {
+		t.Fatal(err)
+	}
+
+	w := e.do("GET", "/admin/organize/plan", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	var p OrganizePlanJSON
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Series) != 1 || p.Series[0].SeriesID != "saga-v1" || p.Totals.FolderRenames != 1 {
+		t.Fatalf("plan = %+v", p)
+	}
+	if op := p.Series[0].Ops[0]; op.Kind != "rename_folder" || op.Old != "saga v1" || op.New != "Saga (2012)" {
+		t.Fatalf("op = %+v", op)
+	}
+	if !strings.Contains(w.Body.String(), `"folder_renames":1`) {
+		t.Fatalf("body = %s", w.Body)
 	}
 }
 

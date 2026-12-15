@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"sort"
@@ -137,22 +138,37 @@ func (a *Admin) handleOrganizeTemplates(w http.ResponseWriter, r *http.Request) 
 	http.Redirect(w, r, "/_admin/organize", http.StatusSeeOther)
 }
 
-func (a *Admin) handleOrganizeApply(w http.ResponseWriter, r *http.Request) {
-	if a.Match == nil {
-		http.Error(w, "matching is disabled: set localcv_db_path", http.StatusPreconditionFailed)
-		return
-	}
+// ErrBusy means another file-mutating subsystem holds the gate.
+var ErrBusy = errors.New("another file operation is in progress")
+
+// applyOrganize applies one series' plan under the organize gate. Callers
+// check a.Match != nil first; ErrBusy means the guard refused.
+func (a *Admin) applyOrganize(seriesID string) (*organize.Report, error) {
 	if !a.canStartOrganize() {
-		http.Redirect(w, r, "/_admin/organize?busy="+url.QueryEscape(a.busyReason()), http.StatusSeeOther)
-		return
+		return nil, ErrBusy
 	}
 	defer a.organizeRunning.Store(false)
 	if a.ScanState != nil {
 		a.ScanState.SetOrganizeRunning(true)
 		defer a.ScanState.SetOrganizeRunning(false)
 	}
+	rep, err := a.organizer().Apply(seriesID)
+	if err != nil {
+		return nil, err
+	}
+	return &rep, nil
+}
 
-	rep, err := a.organizer().Apply(r.FormValue("series_id"))
+func (a *Admin) handleOrganizeApply(w http.ResponseWriter, r *http.Request) {
+	if a.Match == nil {
+		http.Error(w, "matching is disabled: set localcv_db_path", http.StatusPreconditionFailed)
+		return
+	}
+	rep, err := a.applyOrganize(r.FormValue("series_id"))
+	if errors.Is(err, ErrBusy) {
+		http.Redirect(w, r, "/_admin/organize?busy="+url.QueryEscape(a.busyReason()), http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

@@ -88,6 +88,8 @@ var RouteRegistry = []RouteInfo{
 	{"POST", "/admin/match/{id}/volume", "Admin API", "Pin a volume without confirming"},
 	{"POST", "/admin/match/{id}/collection", "Admin API", "Mark a series as a collection"},
 	{"POST", "/admin/match/{id}/repin", "Admin API", "Rebind one issue to an upstream issue or volume"},
+	{"GET", "/admin/organize/plan", "Admin API", "Organize plan as JSON (412 when matching is off)"},
+	{"POST", "/admin/organize/apply", "Admin API", "Apply the organize plan for one series (409 busy)"},
 	{"GET", "/_admin/", "Admin", "Admin console overview"},
 	{"GET", "/_admin/library", "Admin", "Admin library browser"},
 	{"GET", "/_admin/library/{id}", "Admin", "Admin series detail"},
