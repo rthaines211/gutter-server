@@ -31,6 +31,8 @@ func (a *Admin) registerAdminAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/dirs", a.apiDirsList)
 	mux.HandleFunc("POST /admin/dirs", a.apiDirsAdd)
 	mux.HandleFunc("DELETE /admin/dirs", a.apiDirsRemove)
+	mux.HandleFunc("GET /admin/jobs", a.apiJobs)
+	mux.HandleFunc("GET /admin/events", a.apiEvents)
 }
 
 // apiScheduleGet reports the stored interval in the canonical form the PUT

@@ -218,6 +218,7 @@ func main() {
 		log.Fatalf("failed to initialize admin console: %v", err)
 	}
 	srv.Admin = adm
+	scanState.Events = adm.Events
 	adm.Config = cfg
 	adm.Match = matchRunner
 	adm.NewWritebackWorker = func() admin.WritebackRunner {

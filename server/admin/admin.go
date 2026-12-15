@@ -37,7 +37,8 @@ type Admin struct {
 	StartedAt  time.Time
 	RequestLog *RequestLog
 	ScanState  *ScanState
-	Config     *config.Config
+	Events     *EventHub
+	Config    *config.Config
 	Match      *match.Runner
 	Scheduler  *Scheduler
 	// OnRun, when set, is called (in its own goroutine) with every recorded
@@ -241,6 +242,7 @@ func New(st *store.Store, c *cache.LRU, comicDirs []string, coverDir string, dbP
 		StartedAt:  time.Now(),
 		RequestLog: rl,
 		ScanState:  ss,
+		Events:     NewEventHub(),
 		templates:  tmpl,
 	}, nil
 }

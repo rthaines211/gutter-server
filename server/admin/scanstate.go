@@ -55,6 +55,9 @@ type ScanState struct {
 	// pipelineRunning is true for the whole matching-pipeline run that
 	// follows a scan, so clients keep polling past is_scanning=false.
 	pipelineRunning atomic.Bool
+
+	// Events receives scan progress events (set by main); nil publishes nothing.
+	Events *EventHub
 }
 
 // IsScanning reports whether a scan is currently in progress, without the

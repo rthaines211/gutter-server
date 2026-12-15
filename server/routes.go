@@ -98,6 +98,8 @@ var RouteRegistry = []RouteInfo{
 	{"GET", "/admin/dirs", "Admin API", "Library folders"},
 	{"POST", "/admin/dirs", "Admin API", "Add a library folder (absolute path to an existing directory)"},
 	{"DELETE", "/admin/dirs", "Admin API", "Remove a library folder (?dir=; never the last one)"},
+	{"GET", "/admin/jobs", "Admin API", "Snapshot of scan, match, organize and writeback jobs"},
+	{"GET", "/admin/events", "Admin API", "SSE stream: state frame, then job events, 25s keepalive"},
 	{"GET", "/_admin/", "Admin", "Admin console overview"},
 	{"GET", "/_admin/library", "Admin", "Admin library browser"},
 	{"GET", "/_admin/library/{id}", "Admin", "Admin series detail"},
