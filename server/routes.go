@@ -93,7 +93,7 @@ var RouteRegistry = []RouteInfo{
 	{"GET", "/admin/writeback", "Admin API", "Writeback state: enabled, writable, env_locked, queue counts"},
 	{"PUT", "/admin/writeback", "Admin API", "Turn the writeback worker on or off live (409 env-locked or read-only)"},
 	{"POST", "/admin/writeback/enqueue", "Admin API", "Queue writeback for every confirmed series' issues"},
-	{"GET", "/_admin/","Admin", "Admin console overview"},
+	{"GET", "/_admin/", "Admin", "Admin console overview"},
 	{"GET", "/_admin/library", "Admin", "Admin library browser"},
 	{"GET", "/_admin/library/{id}", "Admin", "Admin series detail"},
 	{"GET", "/_admin/config", "Admin", "Admin server config"},
