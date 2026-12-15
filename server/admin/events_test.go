@@ -185,6 +185,10 @@ func TestMatchEvents(t *testing.T) {
 		if ev.Type != "match.finished" {
 			t.Fatalf("second = %s", ev.Type)
 		}
+		// A client reacting to match.finished must find the gate free.
+		if e.a.matchRunning.Load() {
+			t.Fatal("match gate still held when match.finished was published")
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("no match.finished")
 	}

@@ -20,7 +20,8 @@ func wbEnv(t *testing.T) (*reviewEnv, *fakeWB, string) {
 	t.Helper()
 	e := newReviewEnv(t)
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte("port: 9090\n"), 0o644); err != nil {
+	yaml := "port: 9090\ncomic_dirs:\n  - " + e.a.ComicDirs[0] + "\n"
+	if err := os.WriteFile(path, []byte(yaml), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := config.Load(path)

@@ -31,7 +31,8 @@ func (a *Admin) SetWritebackEnabled(on, persist bool) error {
 	if persist && a.Config != nil && a.Config.WritebackEnvLocked() {
 		return ErrWritebackLocked
 	}
-	if on && !writeback.Writable(a.ComicDirs) {
+	// No folders means no roots for the worker, so treat it like read-only.
+	if dirs := a.libraryDirs(); on && (len(dirs) == 0 || !writeback.Writable(dirs)) {
 		return ErrReadOnly
 	}
 	if persist && a.Config != nil {
@@ -53,6 +54,15 @@ func (a *Admin) SetWritebackEnabled(on, persist bool) error {
 	return nil
 }
 
+// libraryDirs reads the library folders under the config lock, since the
+// folder handlers rewrite a.ComicDirs while this runs.
+func (a *Admin) libraryDirs() []string {
+	if a.Config != nil {
+		return a.Config.Snapshot().ComicDirs
+	}
+	return a.ComicDirs
+}
+
 // writebackResult publishes one finished writeback job.
 func (a *Admin) writebackResult(comicID string, err error) {
 	if err != nil {
@@ -72,7 +82,7 @@ func (a *Admin) writebackState() (map[string]any, error) {
 	a.wbMu.Unlock()
 	return map[string]any{
 		"enabled":    on,
-		"writable":   writeback.Writable(a.ComicDirs),
+		"writable":   writeback.Writable(a.libraryDirs()),
 		"env_locked": a.Config != nil && a.Config.WritebackEnvLocked(),
 		"counts": map[string]int{
 			"pending": counts["pending"], "done": counts["done"], "error": counts["error"],

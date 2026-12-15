@@ -238,7 +238,7 @@ func (c *Config) RemoveDir(dir string) error {
 	}
 	filtered := make([]string, 0, len(c.ComicDirs))
 	for _, d := range c.ComicDirs {
-		if d != dir {
+		if filepath.Clean(d) != filepath.Clean(dir) {
 			filtered = append(filtered, d)
 		}
 	}

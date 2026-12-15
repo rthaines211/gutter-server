@@ -147,13 +147,23 @@ func (a *Admin) applyOrganize(seriesID string) (*organize.Report, error) {
 	if !a.canStartOrganize() {
 		return nil, ErrBusy
 	}
-	defer a.organizeRunning.Store(false)
+	release := func() {
+		if a.ScanState != nil {
+			a.ScanState.SetOrganizeRunning(false)
+		}
+		a.organizeRunning.Store(false)
+	}
 	if a.ScanState != nil {
 		a.ScanState.SetOrganizeRunning(true)
-		defer a.ScanState.SetOrganizeRunning(false)
 	}
 	a.Events.Publish("organize.started", map[string]string{"series_id": seriesID})
-	rep, err := a.organizer().Apply(seriesID)
+	rep, err := func() (organize.Report, error) {
+		// Release the gate before organize.finished goes out, so a client that
+		// reacts to it can start the next action without a 409. The defer
+		// also releases it if Apply panics.
+		defer release()
+		return a.organizer().Apply(seriesID)
+	}()
 	if err != nil {
 		a.Events.Publish("organize.finished", map[string]any{
 			"series_id": seriesID, "applied": 0, "skipped": 0, "errors": []string{err.Error()},

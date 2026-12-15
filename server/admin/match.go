@@ -210,7 +210,6 @@ func (a *Admin) startMatchRun() bool {
 	// up (navigation, timeout) must not cancel it. The page's Running flag is
 	// the progress UI; errors go to the server log.
 	go func() {
-		defer a.matchRunning.Store(false)
 		a.Events.Publish("match.started", map[string]any{})
 		// The library is on an external drive and a full pass reads every
 		// archive's first page, so give it room but do not let it run forever.
@@ -221,6 +220,9 @@ func (a *Admin) startMatchRun() bool {
 			log.Printf("match run: %v", err)
 			msg = err.Error()
 		}
+		// Release the gate before announcing the finish, so a client that
+		// reacts to match.finished can start the next action without a 409.
+		a.matchRunning.Store(false)
 		a.Events.Publish("match.finished", map[string]string{"error": msg})
 	}()
 	return true

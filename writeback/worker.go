@@ -83,11 +83,19 @@ func (w *Worker) Stop() {
 // ProcessOne claims and processes at most one writeback job. Returns true if a
 // job was attempted (whether it succeeded or failed), false if the queue is empty.
 func (w *Worker) ProcessOne() bool {
+	// end releases the gate. It runs before OnResult (below) so a listener
+	// reacting to the result sees the gate free; the defer is a backstop.
+	var once sync.Once
+	end := func() {
+		if w.gate != nil {
+			once.Do(w.gate.EndWriteback)
+		}
+	}
 	if w.gate != nil {
 		if !w.gate.BeginWriteback() {
 			return false // another mutator is active; treat as "no work", back off
 		}
-		defer w.gate.EndWriteback()
+		defer end()
 	}
 	comicID, ok, err := w.st.NextWritebackJob()
 	if err != nil || !ok {
@@ -107,6 +115,7 @@ func (w *Worker) ProcessOne() bool {
 	} else {
 		w.st.MarkWritebackDone(effectiveID)
 	}
+	end()
 	if w.OnResult != nil {
 		w.OnResult(effectiveID, err)
 	}
