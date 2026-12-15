@@ -97,6 +97,7 @@ func (s *Server) routes() []route {
 		{"POST /comics/{id}/detect-chapters", s.HandleDetectChapters},
 		{"GET /comics/{id}/detect-chapters/status", s.HandleDetectChaptersStatus},
 		{"GET /comics/{id}/pages/{num}", s.HandleComicPage},
+		{"GET /comics/{id}/pages/{num}/thumbnail", s.HandlePageThumbnail},
 		{"GET /comics/{id}/pages/{num}/bubbles", s.HandlePageBubbles},
 		{"PUT /comics/{id}/pages/{num}/bubbles/order", s.HandlePutBubbleOrder},
 		{"PUT /comics/{id}/pages/{num}/flag", s.HandleFlagPage},
