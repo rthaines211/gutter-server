@@ -21,6 +21,7 @@ var RouteRegistry = []RouteInfo{
 	{"POST", "/library/refresh", "Library", "Trigger full library rescan"},
 	{"GET", "/library/refresh/status", "Library", "Get library rescan status"},
 	{"GET", "/comics/{id}/info", "Comics", "Get comic metadata"},
+	{"GET", "/comics/{id}/manifest", "Comics", "Per-page pixel sizes, indexed like /pages/{num}"},
 	{"GET", "/comics/{id}/pages/{num}", "Comics", "Serve a single comic page image"},
 	{"GET", "/comics/{id}/pages/{num}/bubbles", "Comics", "Bubble-zoom balloons for a page (404 = not processed)"},
 	{"PUT", "/comics/{id}/pages/{num}/bubbles/order", "Comics", "Save a reader fix to a page's balloon order"},

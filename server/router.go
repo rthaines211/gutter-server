@@ -93,6 +93,7 @@ func (s *Server) routes() []route {
 		// {"GET /search", s.HandleSearch}, // TODO: not yet implemented
 		{"GET /comics/{id}/download", s.HandleDownloadComic},
 		{"GET /comics/{id}/info", s.HandleComicInfo},
+		{"GET /comics/{id}/manifest", s.HandleComicManifest},
 		{"POST /comics/{id}/detect-chapters", s.HandleDetectChapters},
 		{"GET /comics/{id}/detect-chapters/status", s.HandleDetectChaptersStatus},
 		{"GET /comics/{id}/pages/{num}", s.HandleComicPage},
