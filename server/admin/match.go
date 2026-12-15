@@ -211,13 +211,17 @@ func (a *Admin) startMatchRun() bool {
 	// the progress UI; errors go to the server log.
 	go func() {
 		defer a.matchRunning.Store(false)
+		a.Events.Publish("match.started", map[string]any{})
 		// The library is on an external drive and a full pass reads every
 		// archive's first page, so give it room but do not let it run forever.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
+		msg := ""
 		if err := run(ctx); err != nil {
 			log.Printf("match run: %v", err)
+			msg = err.Error()
 		}
+		a.Events.Publish("match.finished", map[string]string{"error": msg})
 	}()
 	return true
 }

@@ -42,12 +42,24 @@ func (a *Admin) SetWritebackEnabled(on, persist bool) error {
 	switch {
 	case on && a.wbWorker == nil:
 		a.wbWorker = a.NewWritebackWorker()
+		if wk, ok := a.wbWorker.(*writeback.Worker); ok {
+			wk.OnResult = a.writebackResult
+		}
 		a.wbWorker.Start()
 	case !on && a.wbWorker != nil:
 		a.wbWorker.Stop()
 		a.wbWorker = nil
 	}
 	return nil
+}
+
+// writebackResult publishes one finished writeback job.
+func (a *Admin) writebackResult(comicID string, err error) {
+	if err != nil {
+		a.Events.Publish("writeback.error", map[string]string{"comic_id": comicID, "error": err.Error()})
+		return
+	}
+	a.Events.Publish("writeback.done", map[string]string{"comic_id": comicID})
 }
 
 func (a *Admin) writebackState() (map[string]any, error) {

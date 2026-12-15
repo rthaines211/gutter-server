@@ -152,10 +152,21 @@ func (a *Admin) applyOrganize(seriesID string) (*organize.Report, error) {
 		a.ScanState.SetOrganizeRunning(true)
 		defer a.ScanState.SetOrganizeRunning(false)
 	}
+	a.Events.Publish("organize.started", map[string]string{"series_id": seriesID})
 	rep, err := a.organizer().Apply(seriesID)
 	if err != nil {
+		a.Events.Publish("organize.finished", map[string]any{
+			"series_id": seriesID, "applied": 0, "skipped": 0, "errors": []string{err.Error()},
+		})
 		return nil, err
 	}
+	errs := rep.Errors
+	if errs == nil {
+		errs = []string{}
+	}
+	a.Events.Publish("organize.finished", map[string]any{
+		"series_id": seriesID, "applied": rep.Applied, "skipped": rep.Skipped, "errors": errs,
+	})
 	return &rep, nil
 }
 
