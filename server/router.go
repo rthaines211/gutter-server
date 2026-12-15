@@ -49,6 +49,10 @@ type Server struct {
 	// servedComics maps comic ID -> unix-nano time last served (page or
 	// download), for the enrichment app's active-file check.
 	servedComics sync.Map
+
+	// seenWrites throttles recordDevice; deviceGo runs the DB write (nil = go).
+	seenWrites sync.Map
+	deviceGo   func(func())
 }
 
 // jobs returns the detect-job registry, lazily initialized so test servers
@@ -166,6 +170,7 @@ func (s *Server) routes() []route {
 		{"POST /remote/command", s.HandleRemoteCommand},
 		{"POST /remote/state", s.HandleRemoteState},
 		// Push notifications (iOS app device tokens)
+		{"GET /devices/seen", s.HandleSeenDevices},
 		{"POST /devices", s.HandleRegisterDevice},
 		{"DELETE /devices/{token}", s.HandleDeleteDevice},
 		// Creators (writer/artist/cover-artist pages)
@@ -202,7 +207,7 @@ func (s *Server) NewRouter() http.Handler {
 		s.Admin.Register(mux)
 		s.Admin.RegisterAPI(mux)
 	}
-	var handler http.Handler = mux
+	var handler http.Handler = s.recordDevice(mux)
 	if !s.AuthOff {
 		handler = RequireAuth(handler, s.Password, s.APIKey)
 	}
@@ -217,7 +222,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Device-ID, Authorization")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Device-ID, X-Device-Name, Authorization")
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusOK)
 			return

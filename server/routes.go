@@ -124,6 +124,7 @@ var RouteRegistry = []RouteInfo{
 	{"GET", "/remote/events", "Remote", "SSE stream: role=reader for commands, role=remote for state"},
 	{"POST", "/remote/command", "Remote", "Send a reader command from the phone"},
 	{"POST", "/remote/state", "Remote", "Publish the iPad's reader state snapshot"},
+	{"GET", "/devices/seen", "Devices", "Clients seen recently, newest first"},
 	{"POST", "/devices", "Push", "Register an APNs device token (Bearer push secret)"},
 	{"DELETE", "/devices/{token}", "Push", "Forget an APNs device token (Bearer push secret)"},
 	{"GET", "/creators", "Creators", "List library creators with in-scope roles"},
