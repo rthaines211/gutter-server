@@ -250,6 +250,10 @@ func (c *Config) RemoveDir(dir string) error {
 			filtered = append(filtered, d)
 		}
 	}
+	if len(filtered) == 0 { // "/a" and "/a/" stored as the only two
+		c.mu.Unlock()
+		return fmt.Errorf("cannot remove last directory")
+	}
 	c.ComicDirs = filtered
 	c.mu.Unlock()
 	return c.Save()

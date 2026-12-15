@@ -80,9 +80,10 @@ func (a *Admin) writebackState() (map[string]any, error) {
 	a.wbMu.Lock()
 	on := a.wbWorker != nil
 	a.wbMu.Unlock()
+	dirs := a.libraryDirs()
 	return map[string]any{
 		"enabled":    on,
-		"writable":   writeback.Writable(a.libraryDirs()),
+		"writable":   len(dirs) > 0 && writeback.Writable(dirs),
 		"env_locked": a.Config != nil && a.Config.WritebackEnvLocked(),
 		"counts": map[string]int{
 			"pending": counts["pending"], "done": counts["done"], "error": counts["error"],
