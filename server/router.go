@@ -94,7 +94,7 @@ func (s *Server) routes() []route {
 		{"GET /healthz", s.HandleHealthz},
 		{"GET /sources", s.HandleSources},
 		{"GET /browse", s.HandleBrowse},
-		// {"GET /search", s.HandleSearch}, // TODO: not yet implemented
+		{"GET /search", s.HandleSearch},
 		{"GET /comics/{id}/download", s.HandleDownloadComic},
 		{"GET /comics/{id}/info", s.HandleComicInfo},
 		{"GET /comics/{id}/manifest", s.HandleComicManifest},
