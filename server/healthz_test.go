@@ -50,3 +50,13 @@ func TestHealthzReportsWritebackErrors(t *testing.T) {
 		t.Fatalf("want 200 with writeback_errors: 1, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestHealthzReportsVersion(t *testing.T) {
+	srv := &Server{ComicDirs: []string{t.TempDir()}}
+	rec := httptest.NewRecorder()
+	srv.HandleHealthz(rec, httptest.NewRequest("GET", "/healthz", nil))
+	body := rec.Body.String()
+	if !strings.HasPrefix(body, "ok\n") || !strings.Contains(body, "version: ") || !strings.Contains(body, "capabilities: nested_series, sources, multi_root") {
+		t.Fatalf("unexpected body: %q", body)
+	}
+}

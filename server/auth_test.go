@@ -47,7 +47,7 @@ func TestRequireAuth(t *testing.T) {
 			if rec.Code != c.want {
 				t.Fatalf("got %d want %d", rec.Code, c.want)
 			}
-			if c.want == 401 && rec.Header().Get("WWW-Authenticate") != `Basic realm="Gutter", charset="UTF-8"` {
+			if c.want == 401 && rec.Header().Get("WWW-Authenticate") != `Basic realm="LCS", charset="UTF-8"` {
 				t.Fatalf("WWW-Authenticate = %q", rec.Header().Get("WWW-Authenticate"))
 			}
 		})

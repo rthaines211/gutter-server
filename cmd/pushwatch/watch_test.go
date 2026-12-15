@@ -21,7 +21,7 @@ func TestStepSequence(t *testing.T) {
 			titles = append(titles, msg.Title)
 		}
 	}
-	want := []string{"", "", "gutter is down", "", "gutter is back", ""}
+	want := []string{"", "", "LCS is down", "", "LCS is back", ""}
 	if strings.Join(titles, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %q", titles)
 	}

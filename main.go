@@ -18,6 +18,7 @@ import (
 	"github.com/rthaines211/gutter-server/config"
 	"github.com/rthaines211/gutter-server/creators"
 	"github.com/rthaines211/gutter-server/enrichment"
+	"github.com/rthaines211/gutter-server/macbridge"
 	"github.com/rthaines211/gutter-server/match"
 	"github.com/rthaines211/gutter-server/match/gcd"
 	"github.com/rthaines211/gutter-server/match/localcv"
@@ -33,15 +34,42 @@ import (
 
 func main() {
 	configPath := flag.String("config", "config.yaml", "path to config file")
+	var bookmarks stringList
+	flag.Var(&bookmarks, "bookmark", "macOS: file with bookmark data for a comics folder (repeat for each folder)")
 	flag.Parse()
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
 		log.Fatalf("failed to load config: %v", err)
 	}
+	if len(bookmarks) > 0 {
+		var dirs []string
+		for _, b := range bookmarks {
+			dir, err := macbridge.Open(b)
+			if err != nil {
+				// Fatal, not skipped: a dropped root would scan as complete
+				// and prune every series in it.
+				log.Fatalf("macbridge: cannot resolve %s: %v", b, err)
+			}
+			dirs = append(dirs, dir)
+		}
+		cfg.ComicDirs = dirs
+		// Launched by the Mac app: exit when it does (a crash or force quit
+		// would otherwise leave us holding the port; the sandbox stops the
+		// relaunched app from signalling an orphan).
+		go func() {
+			for range time.Tick(2 * time.Second) {
+				if os.Getppid() == 1 {
+					log.Print("macbridge: parent app exited, stopping")
+					os.Exit(0)
+				}
+			}
+		}()
+	}
 	if err := cfg.Validate(); err != nil {
 		log.Fatal(err)
 	}
+	store.SetLibraryRoots(cfg.ComicDirs)
 	if cfg.AuthOff {
 		log.Printf("WARNING: auth is OFF (GUTTER_AUTH=off) — anyone who can reach this port can read and change your library")
 	}
@@ -276,7 +304,7 @@ func main() {
 	}
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
-	log.Printf("gutter starting on %s", addr)
+	log.Printf("LCS (gutter) starting on %s", addr)
 	log.Printf("serving comics from: %v", cfg.ComicDirs)
 
 	httpServer := &http.Server{

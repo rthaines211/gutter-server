@@ -200,7 +200,7 @@ func (f Feed) Marshal() ([]byte, error) {
 		ID:        f.ID,
 		Title:     f.Title,
 		Updated:   atomTime(f.Updated),
-		Author:    xmlAuthor{Name: "Gutter"},
+		Author:    xmlAuthor{Name: "LCS"},
 		Links:     toXMLLinks(f.Links),
 		Entries:   make([]xmlEntry, 0, len(f.Entries)),
 	}

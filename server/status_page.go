@@ -15,7 +15,7 @@ var statusPageHTML string
 var statusPageTmpl = template.Must(template.New("status").Parse(statusPageHTML))
 
 // HandleStatusPage serves GET /: version, scan progress, and the URL to
-// enter in Gutter. Behind the global auth middleware like everything else.
+// enter in SpinRack. Behind the global auth middleware like everything else.
 func (s *Server) HandleStatusPage(w http.ResponseWriter, r *http.Request) {
 	scheme := "http"
 	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {

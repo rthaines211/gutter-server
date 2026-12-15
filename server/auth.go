@@ -28,7 +28,7 @@ func RequireAuth(next http.Handler, password, apiKey string) http.Handler {
 			ok = apiKey != "" && eq(tok, apiKey)
 		}
 		if !ok {
-			w.Header().Set("WWW-Authenticate", `Basic realm="Gutter", charset="UTF-8"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="LCS", charset="UTF-8"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

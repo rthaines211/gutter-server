@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# gutter-db-backup.sh — consistent snapshot of the Gutter database.
+# gutter-db-backup.sh — consistent snapshot of the LCS (Gutter Server) database.
 #
 # For a DB on a Docker named volume (e.g. because SQLite WAL corrupts over some
 # bind mounts), out of reach of host-level backups. This dumps a consistent copy

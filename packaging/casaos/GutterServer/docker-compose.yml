@@ -57,12 +57,12 @@ x-casaos:
   author: Ryan Haines
   developer: Ryan Haines
   title:
-    en_US: Gutter Server
+    en_US: "LCS: Local Comic Server"
   tagline:
     en_US: Your comic library, served to the SpinRack reader on iPad and iPhone
   description:
     en_US: |
-      Gutter Server is a self-hosted comic library server for the SpinRack comic reader on iPad and iPhone.
+      LCS (Local Comic Server) is a self-hosted comic library server for the SpinRack comic reader on iPad and iPhone.
 
       **What it does:**
       - Scans a folder of CBZ/CBR comics laid out as one folder per series

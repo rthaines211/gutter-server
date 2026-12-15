@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/rthaines211/gutter-server/server/admin"
 )
 
 // HandleHealthz reports liveness including media-mount health. A stale bind
@@ -30,6 +32,8 @@ func (s *Server) HandleHealthz(w http.ResponseWriter, r *http.Request) {
 	// Status lines are informational: a stale scan or a failed writeback
 	// must not flip the status, or the watcher would page "server down".
 	fmt.Fprintln(w, "ok")
+	fmt.Fprintf(w, "version: %s\n", admin.Version)
+	fmt.Fprintln(w, "capabilities: nested_series, sources, multi_root")
 	if s.Admin != nil && s.Admin.ScanState != nil {
 		last := "none since start"
 		if t := s.Admin.ScanState.Snapshot().LastScanAt; !t.IsZero() {

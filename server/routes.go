@@ -13,6 +13,7 @@ var RouteRegistry = []RouteInfo{
 	{"GET", "/{$}", "Health", "Status page: scan progress and server URL"},
 	{"GET", "/healthz", "Health", "Health check"},
 	{"GET", "/browse", "Browse", "List directory contents"},
+	{"GET", "/sources", "Library", "Library folders with online and writable state"},
 	{"GET", "/library", "Library", "List all series with filtering and sorting"},
 	{"GET", "/library/{id}", "Library", "Get series detail with issue list"},
 	{"GET", "/library/{id}/cover", "Library", "Serve series cover image"},

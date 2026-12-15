@@ -9,6 +9,7 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -202,6 +203,33 @@ func TestScanLibraryMultipleDirs(t *testing.T) {
 	list, _ := srv.Store.ListSeries()
 	if len(list) != 2 {
 		t.Fatalf("expected 2 series, got %d", len(list))
+	}
+}
+
+// A root inside another root (~/Comics and ~/Comics/Marvel) is scanned once,
+// as its own root, not again as a nested folder of the outer one.
+func TestScanLibraryNestedRootScannedOnce(t *testing.T) {
+	outer := t.TempDir()
+	inner := filepath.Join(outer, "Marvel")
+	os.MkdirAll(filepath.Join(inner, "X-Men"), 0755)
+	os.MkdirAll(filepath.Join(outer, "Saga"), 0755)
+	createTestCBZ(t, filepath.Join(inner, "X-Men", "x1.cbz"), "", "", "")
+	createTestCBZ(t, filepath.Join(outer, "Saga", "s1.cbz"), "", "", "")
+
+	srv := newTestServer(t)
+	coverDir := filepath.Join(t.TempDir(), "covers")
+	os.MkdirAll(coverDir, 0755)
+
+	if err := ScanLibrary([]string{outer, inner}, srv.Store, coverDir, nil); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := srv.Store.ListSeries()
+	got := map[string]bool{}
+	for _, s := range list {
+		got[s.ID] = true
+	}
+	if len(list) != 2 || !got["saga"] || !got["x-men"] {
+		t.Fatalf("want series saga and x-men (inner root's own ids), got %v", got)
 	}
 }
 
@@ -1059,5 +1087,333 @@ func TestPickTwinTieBreaks(t *testing.T) {
 	}
 	if betterTwin("Rook Exodus (2024)", 1, "Rook: Exodus (2024)", 1) {
 		t.Fatal("colon-less spelling should lose a tie")
+	}
+}
+
+// scanNested builds root/<rel> comics, scans root, and returns the server.
+func scanNested(t *testing.T, root string, rels ...string) *Server {
+	t.Helper()
+	for _, rel := range rels {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+			t.Fatal(err)
+		}
+		createTestCBZ(t, p, "", "", "")
+	}
+	srv := newTestServer(t)
+	srv.ComicDirs = []string{root}
+	coverDir := filepath.Join(t.TempDir(), "covers")
+	os.MkdirAll(coverDir, 0755)
+	if err := ScanLibrary([]string{root}, srv.Store, coverDir, nil); err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	return srv
+}
+
+func TestScanLibraryNested(t *testing.T) {
+	root := t.TempDir()
+	srv := scanNested(t, root, "Publisher/SeriesA/a.cbz")
+	list, _ := srv.Store.ListSeries()
+	if len(list) != 1 || list[0].Name != "SeriesA" {
+		t.Fatalf("series = %+v, want one named SeriesA", list)
+	}
+	issues, _ := srv.Store.ListIssues(list[0].ID)
+	want := store.PathToID("Publisher/SeriesA/a.cbz")
+	if len(issues) != 1 || issues[0].ID != want {
+		t.Fatalf("issues = %+v, want id %s", issues, want)
+	}
+	got, err := srv.resolveComicPath(want)
+	if err != nil || got != filepath.Join(root, "Publisher/SeriesA/a.cbz") {
+		t.Fatalf("resolveComicPath = %q, %v", got, err)
+	}
+}
+
+func TestScanLibraryTopLevelIDsUnchanged(t *testing.T) {
+	srv := scanNested(t, t.TempDir(), "SeriesA/a.cbz")
+	issues, _ := srv.Store.ListIssues(slugify("SeriesA"))
+	if len(issues) != 1 || issues[0].ID != store.PathToID("SeriesA/a.cbz") {
+		t.Fatalf("issues = %+v", issues)
+	}
+}
+
+func TestScanLibraryParentAndChildBothSeries(t *testing.T) {
+	srv := scanNested(t, t.TempDir(), "X/x.cbz", "X/Y/y.cbz")
+	list, _ := srv.Store.ListSeries()
+	if len(list) != 2 {
+		t.Fatalf("got %d series, want 2", len(list))
+	}
+	for _, ser := range list {
+		issues, _ := srv.Store.ListIssues(ser.ID)
+		if len(issues) != 1 {
+			t.Errorf("series %s has %d issues, want 1", ser.Name, len(issues))
+		}
+	}
+}
+
+func TestScanSkipsNestedDotDirs(t *testing.T) {
+	srv := scanNested(t, t.TempDir(), ".bubbles/S/a.cbz", "A/.ddl/b.cbz", "A/a.cbz")
+	list, _ := srv.Store.ListSeries()
+	if len(list) != 1 || list[0].Name != "A" {
+		t.Fatalf("series = %+v, want only A", list)
+	}
+	if issues, _ := srv.Store.ListIssues(list[0].ID); len(issues) != 1 {
+		t.Fatalf("A has %d issues, want 1", len(issues))
+	}
+}
+
+// C1: same-named folders under different parents are separate series, each
+// with its own folder and root-relative ids. (Replaces the plan's Review
+// Focus 3 test, which merged DC/Batman (2016) with Old/Batman (2016).)
+func TestScanSameNameDifferentParentsStaySeparate(t *testing.T) {
+	root := t.TempDir()
+	srv := scanNested(t, root,
+		"Batman/Annuals/Annual 001.cbz",
+		"Superman/Annuals/Annual 001.cbz", "Superman/Annuals/Annual 002.cbz",
+		"DC/Batman (2016)/Batman 001.cbz", "Old/Batman (2016)/Batman 002.cbz",
+		"Justice League (2011)/Variant Covers/Justice League 005.cbz",
+		"Fantastic Four/Variant Covers/Fantastic Four 005.cbz")
+	want := map[string]int{ // folder -> issue count
+		"Batman/Annuals": 1, "Superman/Annuals": 2,
+		"DC/Batman (2016)": 1, "Old/Batman (2016)": 1,
+		"Justice League (2011)/Variant Covers": 1, "Fantastic Four/Variant Covers": 1,
+	}
+	list, _ := srv.Store.ListSeries()
+	if len(list) != len(want) {
+		t.Fatalf("got %d series, want %d: %+v", len(list), len(want), list)
+	}
+	for _, s := range list {
+		rel, _ := filepath.Rel(root, s.FolderPath)
+		n, ok := want[rel]
+		if !ok {
+			t.Errorf("unexpected series folder %s", rel)
+			continue
+		}
+		issues, _ := srv.Store.ListIssues(s.ID)
+		if len(issues) != n {
+			t.Errorf("%s: %d issues, want %d", rel, len(issues), n)
+		}
+		for _, iss := range issues {
+			if iss.ID != store.PathToID(rel+"/"+iss.Filename) {
+				t.Errorf("%s: issue id %s is not root-relative", rel, iss.ID)
+			}
+			if _, err := srv.resolveComicPath(iss.ID); err != nil {
+				t.Errorf("resolveComicPath(%s): %v", iss.Filename, err)
+			}
+		}
+	}
+}
+
+// C1 across roots: a same-named nested folder in a second root is its own
+// series, not skipped.
+func TestScanSameNameInSecondRootNotSkipped(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	for _, p := range []string{filepath.Join(a, "X/Annuals/Annual 001.cbz"), filepath.Join(b, "Y/Annuals/Annual 001.cbz")} {
+		os.MkdirAll(filepath.Dir(p), 0755)
+		createTestCBZ(t, p, "", "", "")
+	}
+	srv := newTestServer(t)
+	srv.ComicDirs = []string{a, b}
+	if err := ScanLibrary([]string{a, b}, srv.Store, t.TempDir(), nil); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := srv.Store.ListSeries()
+	if len(list) != 2 {
+		t.Fatalf("got %d series, want 2: %+v", len(list), list)
+	}
+	for _, s := range list {
+		issues, _ := srv.Store.ListIssues(s.ID)
+		if len(issues) != 1 {
+			t.Fatalf("%s: %d issues, want 1", s.FolderPath, len(issues))
+		}
+		if p, err := srv.resolveComicPath(issues[0].ID); err != nil || filepath.Dir(p) != s.FolderPath {
+			t.Errorf("%s: resolveComicPath = %q, %v", s.FolderPath, p, err)
+		}
+	}
+}
+
+// Twins that share a parent still merge, and the "same issue as" skip still
+// drops a twin's copy of an issue within that one series.
+func TestScanNestedSameParentTwinsMerge(t *testing.T) {
+	srv := scanNested(t, t.TempDir(),
+		"Pub/Rook: Exodus (2024)/Rook 001.cbz",
+		"Pub/Rook Exodus (2024)/Rook 001.cbz", "Pub/Rook Exodus (2024)/Rook 002.cbz")
+	list, _ := srv.Store.ListSeries()
+	if len(list) != 1 {
+		t.Fatalf("got %d series, want 1: %+v", len(list), list)
+	}
+	issues, _ := srv.Store.ListIssues(list[0].ID)
+	if len(issues) != 2 {
+		t.Fatalf("got %d issues, want 2 (twin's #1 skipped)", len(issues))
+	}
+	for _, iss := range issues {
+		if _, err := srv.resolveComicPath(iss.ID); err != nil {
+			t.Errorf("resolveComicPath(%s): %v", iss.Filename, err)
+		}
+	}
+}
+
+func TestScanUnreadableSubdirKeepsSeries(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	root := t.TempDir()
+	srv := scanNested(t, root, "Pub/A/a.cbz", "B/b.cbz")
+	if list, _ := srv.Store.ListSeries(); len(list) != 2 {
+		t.Fatalf("first scan: %d series, want 2", len(list))
+	}
+	pub := filepath.Join(root, "Pub")
+	if err := os.Chmod(pub, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(pub, 0755) })
+
+	ss := admin.NewScanState()
+	coverDir := filepath.Join(t.TempDir(), "covers")
+	os.MkdirAll(coverDir, 0755)
+	if err := ScanLibrary([]string{root}, srv.Store, coverDir, ss); err != nil {
+		t.Fatalf("rescan: %v", err)
+	}
+	if list, _ := srv.Store.ListSeries(); len(list) != 2 {
+		t.Fatalf("rescan: %d series, want 2 (unreadable folder pruned)", len(list))
+	}
+	found := false
+	for _, e := range ss.Snapshot().LogEntries {
+		if strings.Contains(e.Message, "scan incomplete") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal(`scan log lacks "scan incomplete"`)
+	}
+}
+
+// An unreadable folder with no series in it (lost+found on an ext4 mount)
+// must not stop deleted series from being pruned.
+func TestScanUnreadableEmptyDirStillPrunes(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	root := t.TempDir()
+	srv := scanNested(t, root, "A/a.cbz", "B/b.cbz")
+	lf := filepath.Join(root, "lost+found")
+	if err := os.Mkdir(lf, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(lf, 0755) })
+	os.RemoveAll(filepath.Join(root, "B"))
+
+	coverDir := filepath.Join(t.TempDir(), "covers")
+	os.MkdirAll(coverDir, 0755)
+	if err := ScanLibrary([]string{root}, srv.Store, coverDir, nil); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := srv.Store.ListSeries(); len(list) != 1 || list[0].ID != "a" {
+		t.Fatalf("want only series a after deleting B, got %+v", list)
+	}
+}
+
+func TestScanSymlinkedRootFindsSeries(t *testing.T) {
+	real := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(real, "Series"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	createTestCBZ(t, filepath.Join(real, "Series", "Issue 1.cbz"), "", "", "")
+	link := filepath.Join(t.TempDir(), "Comics")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	srv := newTestServer(t)
+	coverDir := t.TempDir()
+	for scan := 1; scan <= 2; scan++ {
+		if err := ScanLibrary([]string{link}, srv.Store, coverDir, nil); err != nil {
+			t.Fatalf("scan %d: %v", scan, err)
+		}
+		list, _ := srv.Store.ListSeries()
+		if len(list) != 1 || list[0].FolderPath != filepath.Join(link, "Series") {
+			t.Fatalf("scan %d: series = %+v, want one under %s", scan, list, link)
+		}
+		issues, _ := srv.Store.ListIssues(list[0].ID)
+		if len(issues) != 1 || issues[0].ID != store.PathToID("Series/Issue 1.cbz") {
+			t.Fatalf("scan %d: issues = %+v", scan, issues)
+		}
+	}
+}
+
+// scanAgain rescans roots into srv's store and returns the scan log.
+func scanAgain(t *testing.T, srv *Server, roots ...string) []string {
+	t.Helper()
+	ss := admin.NewScanState()
+	coverDir := filepath.Join(t.TempDir(), "covers")
+	os.MkdirAll(coverDir, 0755)
+	if err := ScanLibrary(roots, srv.Store, coverDir, ss); err != nil {
+		t.Fatalf("rescan: %v", err)
+	}
+	var log []string
+	for _, e := range ss.Snapshot().LogEntries {
+		log = append(log, e.Message)
+	}
+	return log
+}
+
+// I2: a folder WalkDir read but listComics couldn't must mark the scan
+// partial, not look empty and get its series pruned.
+func TestScanFailedFolderReadKeepsSeries(t *testing.T) {
+	root := t.TempDir()
+	srv := scanNested(t, root, "A/a.cbz", "B/b.cbz")
+	bad := filepath.Join(root, "A")
+	readComicDir = func(dir string) ([]os.DirEntry, error) {
+		if dir == bad {
+			return nil, fmt.Errorf("smb blip")
+		}
+		return os.ReadDir(dir)
+	}
+	t.Cleanup(func() { readComicDir = os.ReadDir })
+
+	log := scanAgain(t, srv, root)
+	if list, _ := srv.Store.ListSeries(); len(list) != 2 {
+		t.Fatalf("rescan: %d series, want 2 (failed read pruned A)", len(list))
+	}
+	if !strings.Contains(strings.Join(log, "\n"), "scan incomplete") {
+		t.Fatalf("scan log lacks \"scan incomplete\": %v", log)
+	}
+}
+
+// I1: on a partial scan a series with an unreadable folder (its primary or
+// a twin) keeps its folder_path and issue rows.
+func TestScanPartialLeavesTwinSeriesAlone(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	for _, unreadable := range []string{"Rook: Exodus (2024)", "Rook Exodus (2024)"} {
+		t.Run(unreadable, func(t *testing.T) {
+			root := t.TempDir()
+			srv := scanNested(t, root,
+				"Rook: Exodus (2024)/Rook 001.cbz", "Rook: Exodus (2024)/Rook 002.cbz", "Rook: Exodus (2024)/Rook 003.cbz",
+				"Rook Exodus (2024)/Rook 004.cbz")
+			id := slugify("Rook Exodus (2024)")
+			primary := filepath.Join(root, "Rook: Exodus (2024)")
+			before, err := srv.Store.GetSeries(id)
+			if err != nil || before.FolderPath != primary {
+				t.Fatalf("first scan: series = %+v, %v", before, err)
+			}
+			if issues, _ := srv.Store.ListIssues(id); len(issues) != 4 {
+				t.Fatalf("first scan: %d issues, want 4", len(issues))
+			}
+
+			dir := filepath.Join(root, unreadable)
+			if err := os.Chmod(dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.Chmod(dir, 0755) })
+			scanAgain(t, srv, root)
+
+			after, err := srv.Store.GetSeries(id)
+			if err != nil || after.FolderPath != primary {
+				t.Fatalf("partial scan re-pointed series: %+v, %v", after, err)
+			}
+			if issues, _ := srv.Store.ListIssues(id); len(issues) != 4 {
+				t.Fatalf("partial scan: %d issues, want 4", len(issues))
+			}
+		})
 	}
 }

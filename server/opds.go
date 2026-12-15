@@ -54,7 +54,7 @@ func writeOPDS(w http.ResponseWriter, f opds.Feed) {
 func opdsCommonLinks(self, selfType string) []opds.Link {
 	return []opds.Link{
 		{Rel: opds.RelSelf, Href: self, Type: selfType},
-		{Rel: opds.RelStart, Href: "/opds/", Type: opds.TypeNavigation, Title: "Gutter"},
+		{Rel: opds.RelStart, Href: "/opds/", Type: opds.TypeNavigation, Title: "LCS"},
 		{Rel: opds.RelSearch, Href: "/opds/opensearch.xml", Type: opds.TypeOpenSearch, Title: "Search"},
 	}
 }
@@ -70,7 +70,7 @@ func (s *Server) HandleOPDSRoot(w http.ResponseWriter, r *http.Request) {
 	}
 	writeOPDS(w, opds.Feed{
 		ID:      "urn:gutter:root",
-		Title:   "Gutter",
+		Title:   "LCS",
 		Updated: now,
 		Links:   opdsCommonLinks("/opds/", opds.TypeNavigation),
 		Entries: []opds.Entry{
@@ -235,7 +235,7 @@ func opdsFilterSeries(all []store.Series, q string) []store.Series {
 
 // HandleOPDSOpenSearch serves the OpenSearch description.
 func (s *Server) HandleOPDSOpenSearch(w http.ResponseWriter, r *http.Request) {
-	out, err := opds.OpenSearchDescription("Gutter", "Search Gutter series",
+	out, err := opds.OpenSearchDescription("LCS", "Search LCS series",
 		"/opds/search?q="+opds.SearchTermsTemplate, opds.TypeNavigation)
 	if err != nil {
 		writeInternalError(w, err)

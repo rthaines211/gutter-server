@@ -108,6 +108,10 @@ func (o *Organizer) Plan() (*Plan, error) {
 		if err != nil {
 			return nil, err
 		}
+		// ponytail: rename/organize assume depth-1 folders; skip nested until supported
+		if store.NestedSeries(series.FolderPath) {
+			continue
+		}
 		seriesNames[cm.SeriesID] = series.Name
 
 		issues, err := o.St.IssuesForTemplateRename(cm.SeriesID)
@@ -185,6 +189,20 @@ func (o *Organizer) Plan() (*Plan, error) {
 			target, ok := volToSeries[srcVol(im.Source, upVol)]
 			if ok && target.SeriesID != cm.SeriesID {
 				strays[im.IssueID] = true
+
+				// A move into a nested target would resolve to <root>/<basename>: flag it.
+				tgt, terr := o.St.GetSeries(target.SeriesID)
+				if terr != nil {
+					return nil, terr
+				}
+				if store.NestedSeries(tgt.FolderPath) {
+					ops = append(ops, Op{
+						Kind: OpFlag, SeriesID: cm.SeriesID, IssueID: im.IssueID,
+						Old:    folderName + "/" + iss.Filename,
+						Reason: store.NestedRefusal,
+					})
+					continue
+				}
 
 				targetFolder, tvol, terr := targetCanonicalFolder(o, target)
 				if terr != nil {
@@ -276,6 +294,10 @@ func (o *Organizer) planCollectionFolder(cm store.SeriesMatch, templates map[str
 	series, err := o.St.GetSeries(cm.SeriesID)
 	if err != nil {
 		return nil, err
+	}
+	// ponytail: rename/organize assume depth-1 folders; skip nested until supported
+	if store.NestedSeries(series.FolderPath) {
+		return nil, nil
 	}
 	seriesNames[cm.SeriesID] = series.Name
 

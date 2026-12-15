@@ -634,3 +634,59 @@ func TestPlanKeepsAnnualInParentFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanSkipsNestedSeries(t *testing.T) {
+	st, m := newTestFixture(t)
+	store.SetLibraryRoots([]string{"/lib"})
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
+	// Same series as TestPlanCanonicalFolderAndFilenames, but nested under /lib/Pub.
+	seed(t, st, store.Series{ID: "saga-v1", Name: "saga v1", FolderPath: "/lib/Pub/saga v1", IssueCount: 1},
+		[]store.Issue{{ID: "i1", SeriesID: "saga-v1", Filename: "saga_01.cbz", Number: "1", Position: 0}},
+		"49019", map[string]string{"i1": "317966"})
+	saveDefaultTemplate(t, st, "{series} #{number:03} ({year})")
+
+	p, err := New(st, m, nil, "").Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Series) != 0 {
+		t.Fatalf("nested series should produce no plan, got %+v", p.Series)
+	}
+}
+
+func TestPlanSkipsStrayMoveIntoNestedSeries(t *testing.T) {
+	st, m := newTestFixture(t)
+	store.SetLibraryRoots([]string{"/lib"})
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
+	saveDefaultTemplate(t, st, "{series} #{number:03} ({year})")
+
+	// Top-level series-a holds a stray whose volume (51234) is confirmed to nested series-b.
+	seed(t, st, store.Series{ID: "series-a", Name: "Saga", FolderPath: "/lib/Saga (2012)", IssueCount: 2},
+		[]store.Issue{
+			{ID: "i1", SeriesID: "series-a", Filename: "Saga #001 (2012).cbz", Number: "1", Position: 0},
+			{ID: "i2", SeriesID: "series-a", Filename: "strayfile.cbz", Number: "3", Position: 1},
+		},
+		"49019", map[string]string{"i1": "317966", "i2": "400001"})
+	if err := st.UpsertSeries(store.Series{ID: "series-b", Name: "Other", FolderPath: "/lib/Pub/Other"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertSeriesMatch(store.SeriesMatch{
+		SeriesID: "series-b", Source: store.SourceComicVine, VolumeID: "51234",
+		State: store.MatchStateConfirmed, Method: "manual", UpdatedAt: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := New(st, m, nil, "").Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := flatten(p)
+	wantOps(t, ops, Op{Kind: OpFlag, SeriesID: "series-a", IssueID: "i2",
+		Old: "Saga (2012)/strayfile.cbz", Reason: store.NestedRefusal})
+	for _, op := range ops {
+		if op.Kind == OpMoveFile || (op.Kind == OpRenameFile && op.IssueID == "i2") || op.SeriesID == "series-b" {
+			t.Fatalf("no move/rename may involve the nested series, got %+v", op)
+		}
+	}
+}

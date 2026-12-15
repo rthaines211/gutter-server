@@ -31,6 +31,11 @@ func (s *Server) HandleRenameFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if series, err := s.Store.GetSeries(seriesID); err == nil && store.NestedSeries(series.FolderPath) {
+		writeJSONError(w, http.StatusConflict, store.NestedRefusal)
+		return
+	}
+
 	// 2. Load issues to get the current folder name and all filenames.
 	issues, err := s.Store.IssuesForTemplateRename(seriesID)
 	if err != nil {

@@ -318,3 +318,40 @@ func TestRenameFolderConflict(t *testing.T) {
 		t.Errorf("series should be unchanged, got name=%q", series.Name)
 	}
 }
+
+func TestRenameFolderRefusesNested(t *testing.T) {
+	libRoot := t.TempDir()
+	nested := filepath.Join(libRoot, "Pub", "A")
+	if err := os.MkdirAll(nested, 0755); err != nil {
+		t.Fatal(err)
+	}
+	makeFakeCBZ(t, filepath.Join(nested, "a.cbz"))
+	store.SetLibraryRoots([]string{libRoot})
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
+
+	s, err := store.NewStore(t.TempDir() + "/test.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if err := s.UpsertSeries(store.Series{ID: "a", Name: "A", FolderPath: nested, IssueCount: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReplaceIssues("a", []store.Issue{{ID: "i1", SeriesID: "a", Filename: "a.cbz", Number: "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{ComicDirs: []string{libRoot}, Store: s}
+
+	body, _ := json.Marshal(map[string]string{"name": "B"})
+	req := httptest.NewRequest(http.MethodPut, "/series/a/rename-folder", bytes.NewReader(body))
+	req.SetPathValue("id", "a")
+	rec := httptest.NewRecorder()
+	srv.HandleRenameFolder(rec, req)
+
+	if rec.Code != http.StatusConflict || !bytes.Contains(rec.Body.Bytes(), []byte("nested folder")) {
+		t.Fatalf("want 409 nested refusal, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(nested); err != nil {
+		t.Fatalf("nested folder should still exist: %v", err)
+	}
+}

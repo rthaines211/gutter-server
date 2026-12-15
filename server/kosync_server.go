@@ -35,7 +35,7 @@ const kosyncPrefix = "/kosync/"
 
 // Reported as the device for progress that came from the Gutter app.
 const (
-	kosyncGutterDevice   = "Gutter"
+	kosyncGutterDevice   = "SpinRack"
 	kosyncGutterDeviceID = "gutter-server"
 )
 

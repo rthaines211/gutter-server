@@ -14,12 +14,18 @@ import (
 // path relative to one of ComicDirs, by textual prefix — no stat, because the
 // old path of a move no longer exists when we're told about it.
 func (s *Server) relToComicDir(abs string) (string, bool) {
+	// Longest matching root: issue ids are relative to the innermost one.
+	abs = filepath.Clean(abs) // ".." must not climb out of a root
+	best := ""
 	for _, root := range s.ComicDirs {
-		if strings.HasPrefix(abs, root+string(filepath.Separator)) {
-			return abs[len(root)+1:], true
+		if strings.HasPrefix(abs, root+string(filepath.Separator)) && len(root) > len(best) {
+			best = root
 		}
 	}
-	return "", false
+	if best == "" {
+		return "", false
+	}
+	return abs[len(best)+1:], true
 }
 
 // HandleFileMove implements the enrichment app's move reconciliation: remap
