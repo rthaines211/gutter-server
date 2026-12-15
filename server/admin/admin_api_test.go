@@ -275,3 +275,61 @@ func TestAPIMatchOff(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIScheduleRoundTrip(t *testing.T) {
+	e, _, _ := wbEnv(t)
+	if w := e.do("PUT", "/admin/scan/schedule", `{"interval":"6h0m0s"}`); w.Code != http.StatusOK {
+		t.Fatalf("PUT = %d: %s", w.Code, w.Body)
+	}
+	w := e.do("GET", "/admin/scan/schedule", "")
+	if got := decodeMap(t, w.Body.Bytes())["interval"]; got != "6h0m0s" {
+		t.Fatalf("interval = %v", got)
+	}
+	if got := e.a.Config.Snapshot().ScanInterval; got != "6h0m0s" {
+		t.Fatalf("config interval = %q", got)
+	}
+	e.do("PUT", "/admin/scan/schedule", `{"interval":"off"}`)
+	if got := decodeMap(t, e.do("GET", "/admin/scan/schedule", "").Body.Bytes())["interval"]; got != "" {
+		t.Fatalf("off interval = %v", got)
+	}
+}
+
+func TestAPIScheduleRejectsJunk(t *testing.T) {
+	e, _, _ := wbEnv(t)
+	if w := e.do("PUT", "/admin/scan/schedule", `{"interval":"5s"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d", w.Code)
+	}
+}
+
+func TestAPIAddDirValidates(t *testing.T) {
+	e, _, _ := wbEnv(t)
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
+	for _, dir := range []string{"relative/path", "/no/such/dir/anywhere"} {
+		if w := e.do("POST", "/admin/dirs", `{"dir":"`+dir+`"}`); w.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", dir, w.Code)
+		}
+	}
+	good := t.TempDir()
+	w := e.do("POST", "/admin/dirs", `{"dir":"`+good+`"}`)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), good) {
+		t.Fatalf("add = %d: %s", w.Code, w.Body)
+	}
+	if w := e.do("POST", "/admin/dirs", `{"dir":"`+good+`"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate = %d, want 400", w.Code)
+	}
+	if w := e.do("GET", "/admin/dirs", ""); !strings.Contains(w.Body.String(), good) {
+		t.Fatalf("list = %s", w.Body)
+	}
+	if w := e.do("DELETE", "/admin/dirs?dir="+good, ""); w.Code != http.StatusOK || strings.Contains(w.Body.String(), good) {
+		t.Fatalf("remove = %d: %s", w.Code, w.Body)
+	}
+}
+
+func TestAPIRemoveLastDir(t *testing.T) {
+	e, _, _ := wbEnv(t)
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
+	last := e.a.Config.Snapshot().ComicDirs[0]
+	if w := e.do("DELETE", "/admin/dirs?dir="+last, ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+}

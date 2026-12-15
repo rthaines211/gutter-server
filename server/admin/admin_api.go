@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
+	"time"
 
 	"github.com/rthaines211/gutter-server/store"
 )
@@ -23,6 +26,75 @@ func (a *Admin) registerAdminAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/writeback", a.apiWritebackStatus)
 	mux.HandleFunc("PUT /admin/writeback", a.apiWritebackSet)
 	mux.HandleFunc("POST /admin/writeback/enqueue", a.apiWritebackEnqueue)
+	mux.HandleFunc("GET /admin/scan/schedule", a.apiScheduleGet)
+	mux.HandleFunc("PUT /admin/scan/schedule", a.apiScheduleSet)
+	mux.HandleFunc("GET /admin/dirs", a.apiDirsList)
+	mux.HandleFunc("POST /admin/dirs", a.apiDirsAdd)
+	mux.HandleFunc("DELETE /admin/dirs", a.apiDirsRemove)
+}
+
+// apiScheduleGet reports the stored interval in the canonical form the PUT
+// accepts; "" is manual.
+func (a *Admin) apiScheduleGet(w http.ResponseWriter, r *http.Request) {
+	interval := ""
+	if a.Config != nil {
+		if d, err := time.ParseDuration(a.Config.Snapshot().ScanInterval); err == nil && d > 0 {
+			interval = d.String()
+		}
+	}
+	apiJSON(w, map[string]string{"interval": interval})
+}
+
+func (a *Admin) apiScheduleSet(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Interval string `json:"interval"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		apiError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	if err := a.setSchedule(body.Interval); err != nil {
+		apiError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a.apiScheduleGet(w, r)
+}
+
+func (a *Admin) apiDirs(w http.ResponseWriter) {
+	apiJSON(w, map[string][]string{"dirs": a.Config.Snapshot().ComicDirs})
+}
+
+func (a *Admin) apiDirsList(w http.ResponseWriter, r *http.Request) { a.apiDirs(w) }
+
+func (a *Admin) apiDirsAdd(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Dir string `json:"dir"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		apiError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	if !filepath.IsAbs(body.Dir) {
+		apiError(w, http.StatusBadRequest, "dir must be an absolute path")
+		return
+	}
+	if fi, err := os.Stat(body.Dir); err != nil || !fi.IsDir() {
+		apiError(w, http.StatusBadRequest, "dir is not a directory")
+		return
+	}
+	if err := a.addDir(body.Dir); err != nil {
+		apiError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a.apiDirs(w)
+}
+
+func (a *Admin) apiDirsRemove(w http.ResponseWriter, r *http.Request) {
+	if err := a.removeDir(r.URL.Query().Get("dir")); err != nil {
+		apiError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a.apiDirs(w)
 }
 
 // Organize types carry no JSON tags, so the API maps them to these DTOs.
