@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 type ActivityRun struct {

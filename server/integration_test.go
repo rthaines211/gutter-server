@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // seedComicForServer inserts a minimal series + issue + reading_progress row,

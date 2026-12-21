@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 var secretLineRe = regexp.MustCompile(`(?m)^(\s*[\w-]*(?:_key|_token|_secret|_pass|password)\s*:\s*).+$`)

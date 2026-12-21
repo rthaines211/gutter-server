@@ -5,9 +5,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rthaines211/gutter-server/comicvine"
-	"github.com/rthaines211/gutter-server/match/localcv"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/comicvine"
+	"github.com/rthaines211/local-comic-server/match/localcv"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // maxArcDescriptionsPerRun caps how many ComicVine description fetches a

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/cache"
-	"github.com/rthaines211/gutter-server/kosync"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/cache"
+	"github.com/rthaines211/local-comic-server/kosync"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 const opdsTestPassword = "s3cret"

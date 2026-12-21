@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rthaines211/gutter-server/creators"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/creators"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // CreatorListEntry is one entry of GET /creators: a library creator grouped

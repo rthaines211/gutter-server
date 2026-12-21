@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/rthaines211/gutter-server/server/admin"
+	"github.com/rthaines211/local-comic-server/server/admin"
 )
 
 //go:embed status_page.html

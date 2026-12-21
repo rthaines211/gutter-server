@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/cache"
+	"github.com/rthaines211/local-comic-server/cache"
 )
 
 func pngBytes(t *testing.T, w, h int) []byte {

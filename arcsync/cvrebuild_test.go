@@ -9,9 +9,9 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/rthaines211/gutter-server/comicvine"
-	"github.com/rthaines211/gutter-server/match/localcv"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/comicvine"
+	"github.com/rthaines211/local-comic-server/match/localcv"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // newLocalCVFixture builds a minimal localcv dump holding just what

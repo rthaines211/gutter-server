@@ -79,5 +79,5 @@ brew services start gutter-server
 To bump to a new release, change `url` to the new tag and update `sha256`:
 
 ```sh
-curl -sL https://github.com/rthaines211/gutter-server/archive/refs/tags/vX.Y.Z.tar.gz | shasum -a 256
+curl -sL https://github.com/rthaines211/local-comic-server/archive/refs/tags/vX.Y.Z.tar.gz | shasum -a 256
 ```

@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/rthaines211/gutter-server/rename"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/rename"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // HandleRenameFolder handles PUT /series/{id}/rename-folder.

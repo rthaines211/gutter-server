@@ -29,10 +29,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rthaines211/gutter-server/archive"
-	"github.com/rthaines211/gutter-server/comicvine"
-	"github.com/rthaines211/gutter-server/opds"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/archive"
+	"github.com/rthaines211/local-comic-server/comicvine"
+	"github.com/rthaines211/local-comic-server/opds"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 const (

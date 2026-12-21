@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/rthaines211/gutter-server/rename"
+	"github.com/rthaines211/local-comic-server/rename"
 )
 
 var templateSampleFields = map[string]string{

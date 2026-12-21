@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/comicvine"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/comicvine"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 func confirmSeries(t *testing.T, st *store.Store, id, source, vol string) {

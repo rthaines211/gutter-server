@@ -4,7 +4,7 @@ package server
 import (
 	"sync"
 
-	"github.com/rthaines211/gutter-server/metadata"
+	"github.com/rthaines211/local-comic-server/metadata"
 )
 
 type detectState string

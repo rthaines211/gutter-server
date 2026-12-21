@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/rthaines211/gutter-server/writeback"
+	"github.com/rthaines211/local-comic-server/writeback"
 )
 
 // WritebackRunner is the background worker the console starts and stops live.

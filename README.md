@@ -1,10 +1,11 @@
 # LCS: Local Comic Server
 
 A self-hosted comic library server (Go + SQLite) for the
-[SpinRack](https://github.com/rthaines211/gutter) iPad/iPhone reader. It was
-called Gutter Server until December 2026; the repository, the Docker image
-(`ghcr.io/rthaines211/gutter-server`), the Homebrew formula, the binary and
-the `GUTTER_*` settings keep that name, so existing installs need no changes.
+[SpinRack](https://github.com/rthaines211/spinrack) iPad/iPhone reader. It was
+called Gutter Server until December 2026, and this repository was
+gutter-server. The Docker image (`ghcr.io/rthaines211/gutter-server`), the
+Homebrew formula, the binary and the `GUTTER_*` settings keep that name, so
+existing installs need no changes.
 It scans a
 comics folder laid out as one folder per series, CBZ/CBR files inside
 (`<comics>/<Series>/*.cbz`), serves pages and covers, and syncs reading

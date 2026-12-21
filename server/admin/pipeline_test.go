@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/match"
-	"github.com/rthaines211/gutter-server/match/localcv"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/match"
+	"github.com/rthaines211/local-comic-server/match/localcv"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 func pipeCBZ(t *testing.T, path string, page []byte) string {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/metadata"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/metadata"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // writeTestCbz builds a minimal CBZ at path. Duplicated from archive/writer_test.go

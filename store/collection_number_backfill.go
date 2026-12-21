@@ -3,7 +3,7 @@ package store
 import (
 	"database/sql"
 
-	"github.com/rthaines211/gutter-server/match/parse"
+	"github.com/rthaines211/local-comic-server/match/parse"
 )
 
 // backfillCollectionNumbers fills in the volume number for collected editions

@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/rthaines211/gutter-server/match/localcv"
-	"github.com/rthaines211/gutter-server/match/parse"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/match/localcv"
+	"github.com/rthaines211/local-comic-server/match/parse"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // yearSlack is how far the folder year may sit from the volume's start year

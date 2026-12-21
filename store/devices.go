@@ -3,7 +3,7 @@ package store
 import (
 	"time"
 
-	"github.com/rthaines211/gutter-server/push"
+	"github.com/rthaines211/local-comic-server/push"
 )
 
 // UpsertDeviceToken records a token, or refreshes its env and last-seen time.

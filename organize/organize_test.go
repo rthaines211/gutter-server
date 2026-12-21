@@ -2,14 +2,14 @@ package organize
 
 import (
 	"database/sql"
-	"github.com/rthaines211/gutter-server/rename"
+	"github.com/rthaines211/local-comic-server/rename"
 	"strconv"
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/rthaines211/gutter-server/match"
-	"github.com/rthaines211/gutter-server/match/localcv"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/match"
+	"github.com/rthaines211/local-comic-server/match/localcv"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // newCVFixture builds the offline ComicVine dump used by every test here:

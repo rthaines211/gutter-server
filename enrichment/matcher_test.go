@@ -3,7 +3,7 @@ package enrichment
 import (
 	"testing"
 
-	"github.com/rthaines211/gutter-server/comicvine"
+	"github.com/rthaines211/local-comic-server/comicvine"
 )
 
 func TestNormalizeName(t *testing.T) {

@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rthaines211/gutter-server/archive"
-	"github.com/rthaines211/gutter-server/match/parse"
-	"github.com/rthaines211/gutter-server/metadata"
-	"github.com/rthaines211/gutter-server/server/admin"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/archive"
+	"github.com/rthaines211/local-comic-server/match/parse"
+	"github.com/rthaines211/local-comic-server/metadata"
+	"github.com/rthaines211/local-comic-server/server/admin"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 const scanFileTimeout = 30 * time.Second

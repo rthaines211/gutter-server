@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/cache"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/cache"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 func TestHandleLibraryRecap_HappyPath(t *testing.T) {

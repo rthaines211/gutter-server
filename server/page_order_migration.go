@@ -4,7 +4,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/rthaines211/gutter-server/archive"
+	"github.com/rthaines211/local-comic-server/archive"
 )
 
 // pageOrderMigration names the one-time pass that moved stored page numbers

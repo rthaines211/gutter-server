@@ -7,13 +7,13 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/rthaines211/gutter-server/cache"
-	"github.com/rthaines211/gutter-server/creators"
-	"github.com/rthaines211/gutter-server/enrichment"
-	"github.com/rthaines211/gutter-server/notify"
-	"github.com/rthaines211/gutter-server/ocr"
-	"github.com/rthaines211/gutter-server/server/admin"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/cache"
+	"github.com/rthaines211/local-comic-server/creators"
+	"github.com/rthaines211/local-comic-server/enrichment"
+	"github.com/rthaines211/local-comic-server/notify"
+	"github.com/rthaines211/local-comic-server/ocr"
+	"github.com/rthaines211/local-comic-server/server/admin"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 type Server struct {

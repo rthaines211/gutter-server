@@ -89,6 +89,6 @@ x-casaos:
   release_notes:
     en_US: First release in the CasaOS app store.
   website: https://getgutter.app
-  repo: https://github.com/rthaines211/gutter-server
-  support: https://github.com/rthaines211/gutter-server/issues
-  docs: https://github.com/rthaines211/gutter-server/blob/main/docs/CONFIG.md
+  repo: https://github.com/rthaines211/local-comic-server
+  support: https://github.com/rthaines211/local-comic-server/issues
+  docs: https://github.com/rthaines211/local-comic-server/blob/main/docs/CONFIG.md

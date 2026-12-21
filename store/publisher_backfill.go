@@ -3,7 +3,7 @@ package store
 import (
 	"database/sql"
 
-	"github.com/rthaines211/gutter-server/metadata"
+	"github.com/rthaines211/local-comic-server/metadata"
 )
 
 // backfillPublishers rewrites stored publisher values to their canonical

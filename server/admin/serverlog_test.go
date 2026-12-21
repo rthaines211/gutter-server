@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/config"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/config"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 func TestLineRingSplitsAndCaps(t *testing.T) {

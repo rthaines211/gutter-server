@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // recordDevice notes which client made each request. It wraps the mux inside

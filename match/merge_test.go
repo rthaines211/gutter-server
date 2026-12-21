@@ -3,7 +3,7 @@ package match
 import (
 	"testing"
 
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 func TestMergeSeriesPrefersCVSharedFieldsGCDGenre(t *testing.T) {

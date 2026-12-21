@@ -7,8 +7,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/rthaines211/gutter-server/match"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/match"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 const (

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/match/gcd/gcdtest"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/match/gcd/gcdtest"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // A hash resolving to an international reprint (Panini España's Saga '2013')

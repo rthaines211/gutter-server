@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rthaines211/gutter-server/match"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/match"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // ReviewItem is one series awaiting a human match decision, with the matcher's

@@ -14,13 +14,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/rthaines211/gutter-server/comicvine"
-	"github.com/rthaines211/gutter-server/match/gcd"
-	"github.com/rthaines211/gutter-server/match/localcv"
-	"github.com/rthaines211/gutter-server/match/pagehash"
-	"github.com/rthaines211/gutter-server/match/parse"
-	"github.com/rthaines211/gutter-server/metron"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/comicvine"
+	"github.com/rthaines211/local-comic-server/match/gcd"
+	"github.com/rthaines211/local-comic-server/match/localcv"
+	"github.com/rthaines211/local-comic-server/match/pagehash"
+	"github.com/rthaines211/local-comic-server/match/parse"
+	"github.com/rthaines211/local-comic-server/metron"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // MethodFirstPageMD5 records how a match was reached, so the console can show

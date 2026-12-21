@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/push"
+	"github.com/rthaines211/local-comic-server/push"
 )
 
 func TestDeviceTokenUpsertUpdatesEnv(t *testing.T) {

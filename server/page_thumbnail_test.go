@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/cache"
+	"github.com/rthaines211/local-comic-server/cache"
 )
 
 // thumbSetup writes dir/rel as a CBZ of the given pages and returns a server, the comic id and the archive path.

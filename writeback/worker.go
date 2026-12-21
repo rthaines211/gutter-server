@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rthaines211/gutter-server/archive"
-	"github.com/rthaines211/gutter-server/comicvine"
-	"github.com/rthaines211/gutter-server/metadata"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/archive"
+	"github.com/rthaines211/local-comic-server/comicvine"
+	"github.com/rthaines211/local-comic-server/metadata"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // FileMutationGate lets the worker cooperate with scan/match/organize so no two

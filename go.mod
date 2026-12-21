@@ -1,4 +1,4 @@
-module github.com/rthaines211/gutter-server
+module github.com/rthaines211/local-comic-server
 
 go 1.26.2
 
