@@ -2,21 +2,21 @@
 <Container version="2">
   <Name>gutter-server</Name>
   <Repository>ghcr.io/rthaines211/gutter-server:latest</Repository>
-  <Registry>https://github.com/rthaines211/gutter-server/pkgs/container/gutter-server</Registry>
+  <Registry>https://github.com/rthaines211/local-comic-server/pkgs/container/gutter-server</Registry>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Icon>https://raw.githubusercontent.com/rthaines211/gutter-server/main/packaging/icon.png</Icon>
+  <Icon>https://raw.githubusercontent.com/rthaines211/local-comic-server/main/packaging/icon.png</Icon>
   <WebUI>http://[IP]:[PORT:8081]</WebUI>
   <Overview>LCS: Local Comic Server. A self-hosted comic library server for the SpinRack comic reader on iPad and iPhone.&#xD;
 &#xD;
 Point it at a folder of CBZ/CBR comics laid out as one folder per series. It scans them, serves pages and covers, and syncs reading progress between your devices. It also serves an OPDS catalog and KOReader sync.&#xD;
 &#xD;
 Set a password before the first start. Your library is mounted read-only by default, so LCS never changes your files. Open the WebUI to watch the first scan, then add http://[your server]:8081 in the SpinRack app.</Overview>
-  <Support>https://github.com/rthaines211/gutter-server/issues</Support>
-  <Project>https://github.com/rthaines211/gutter-server</Project>
-  <TemplateURL>https://raw.githubusercontent.com/rthaines211/gutter-server/main/templates/gutter-server.xml</TemplateURL>
-  <ReadMe>https://raw.githubusercontent.com/rthaines211/gutter-server/main/README.md</ReadMe>
+  <Support>https://github.com/rthaines211/local-comic-server/issues</Support>
+  <Project>https://github.com/rthaines211/local-comic-server</Project>
+  <TemplateURL>https://raw.githubusercontent.com/rthaines211/local-comic-server/main/templates/gutter-server.xml</TemplateURL>
+  <ReadMe>https://raw.githubusercontent.com/rthaines211/local-comic-server/main/README.md</ReadMe>
   <Category>MediaServer:Books Network:Web</Category>
   <ExtraSearchTerms>comics comic cbz cbr reader ipad opds koreader gutter spinrack lcs local comic server</ExtraSearchTerms>
   <Changes>First Community Applications release.</Changes>

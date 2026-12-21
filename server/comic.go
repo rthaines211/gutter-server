@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rthaines211/gutter-server/archive"
-	"github.com/rthaines211/gutter-server/metadata"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/archive"
+	"github.com/rthaines211/local-comic-server/metadata"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // cachedArchive holds an open archive reader with an expiry.

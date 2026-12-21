@@ -27,8 +27,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rthaines211/gutter-server/kosync"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/kosync"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 const kosyncPrefix = "/kosync/"

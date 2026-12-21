@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/organize"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/organize"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // capOps caps each series card at opCap rows unless showAll is set, mirroring

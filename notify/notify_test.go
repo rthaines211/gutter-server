@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/push"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/push"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 func ev(name, kind, detail string) store.PipelineEvent {

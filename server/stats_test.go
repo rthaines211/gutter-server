@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 func seedSessionData(t *testing.T, srv *Server) {

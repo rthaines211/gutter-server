@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rthaines211/gutter-server/organize"
+	"github.com/rthaines211/local-comic-server/organize"
 )
 
 func (a *Admin) organizer() *organize.Organizer {

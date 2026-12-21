@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // TestHandleGetSeriesMergedEnrichmentFields verifies Task 7: the series-detail

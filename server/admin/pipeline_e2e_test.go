@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/match"
-	"github.com/rthaines211/gutter-server/match/localcv"
-	"github.com/rthaines211/gutter-server/notify"
-	"github.com/rthaines211/gutter-server/server"
-	"github.com/rthaines211/gutter-server/server/admin"
-	"github.com/rthaines211/gutter-server/store"
-	"github.com/rthaines211/gutter-server/writeback"
+	"github.com/rthaines211/local-comic-server/match"
+	"github.com/rthaines211/local-comic-server/match/localcv"
+	"github.com/rthaines211/local-comic-server/notify"
+	"github.com/rthaines211/local-comic-server/server"
+	"github.com/rthaines211/local-comic-server/server/admin"
+	"github.com/rthaines211/local-comic-server/store"
+	"github.com/rthaines211/local-comic-server/writeback"
 )
 
 // writeOne is pipeCBZ (server/admin/pipeline_test.go) copied into package

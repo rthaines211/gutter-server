@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // clampCursor is where the "negative or garbage i" requirement lives — the

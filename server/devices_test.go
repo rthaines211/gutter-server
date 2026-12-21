@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/notify"
-	"github.com/rthaines211/gutter-server/push"
+	"github.com/rthaines211/local-comic-server/notify"
+	"github.com/rthaines211/local-comic-server/push"
 )
 
 func devicesServer(t *testing.T, secret string) *Server {

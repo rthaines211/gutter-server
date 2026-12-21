@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/rthaines211/gutter-server/match/gcd"
+	"github.com/rthaines211/local-comic-server/match/gcd"
 )
 
 // Schema is the minimal GCD schema. Column names and the country/language

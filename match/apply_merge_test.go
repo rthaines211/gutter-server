@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/rthaines211/gutter-server/match/gcd"
-	"github.com/rthaines211/gutter-server/match/gcd/gcdtest"
-	"github.com/rthaines211/gutter-server/match/localcv"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/match/gcd"
+	"github.com/rthaines211/local-comic-server/match/gcd/gcdtest"
+	"github.com/rthaines211/local-comic-server/match/localcv"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // cvDumpSchema is the same minimal ComicVine dump schema newCVFixtureVolumes

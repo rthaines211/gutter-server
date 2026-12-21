@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/server/admin"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/server/admin"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // createTestCBZ creates a minimal .cbz file with a ComicInfo.xml and a fake page image.

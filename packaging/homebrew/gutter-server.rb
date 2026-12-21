@@ -1,10 +1,10 @@
 class GutterServer < Formula
   desc "LCS: Local Comic Server, a self-hosted server for the SpinRack reader"
-  homepage "https://github.com/rthaines211/gutter-server"
-  url "https://github.com/rthaines211/gutter-server/archive/refs/tags/v0.1.0.tar.gz"
+  homepage "https://github.com/rthaines211/local-comic-server"
+  url "https://github.com/rthaines211/local-comic-server/archive/refs/tags/v0.1.0.tar.gz"
   sha256 "8683299b4bd9ed8cdaaa82458568a41348840b93d17b294395ccef08864f7d11"
   license "AGPL-3.0-only"
-  head "https://github.com/rthaines211/gutter-server.git", branch: "main"
+  head "https://github.com/rthaines211/local-comic-server.git", branch: "main"
 
   livecheck do
     url :stable
@@ -26,7 +26,7 @@ class GutterServer < Formula
       ENV.append "GOFLAGS", "-buildmode=pie"
     end
 
-    ldflags = "-X github.com/rthaines211/gutter-server/server/admin.Version=#{version}"
+    ldflags = "-X github.com/rthaines211/local-comic-server/server/admin.Version=#{version}"
     system "go", "build", *std_go_args(ldflags:, output: bin/"gutter-server"), "."
 
     (buildpath/"gutter-server.yaml").write <<~YAML

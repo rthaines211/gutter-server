@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/rthaines211/gutter-server/comicvine"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/comicvine"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // SyncSeriesResponse is a library series with its issues inline, as returned

@@ -7,7 +7,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=1 GOOS=linux go build \
-    -trimpath -ldflags="-s -w -X github.com/rthaines211/gutter-server/server/admin.Version=${VERSION}" \
+    -trimpath -ldflags="-s -w -X github.com/rthaines211/local-comic-server/server/admin.Version=${VERSION}" \
     -o /out/gutter .
 
 # ---- runtime ----

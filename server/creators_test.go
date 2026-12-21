@@ -9,8 +9,8 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/rthaines211/gutter-server/creators"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/creators"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // newUnbuiltCreatorsIndex opens a creators.Index against a bare (schemaless

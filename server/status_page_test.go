@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/server/admin"
+	"github.com/rthaines211/local-comic-server/server/admin"
 )
 
 func statusBody(t *testing.T, srv *Server, target string) string {

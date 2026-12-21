@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/cache"
-	"github.com/rthaines211/gutter-server/config"
-	"github.com/rthaines211/gutter-server/match"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/cache"
+	"github.com/rthaines211/local-comic-server/config"
+	"github.com/rthaines211/local-comic-server/match"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // Every console screen must actually execute its template. html/template

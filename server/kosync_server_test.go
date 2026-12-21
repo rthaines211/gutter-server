@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/kosync"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/kosync"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // kosyncReq sends a request the way KOReader does: x-auth-user/x-auth-key

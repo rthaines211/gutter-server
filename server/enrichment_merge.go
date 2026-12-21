@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/rthaines211/gutter-server/metadata"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/metadata"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // seriesExtras carries enrichment-derived response fields for one series.

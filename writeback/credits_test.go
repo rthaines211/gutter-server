@@ -3,8 +3,8 @@ package writeback
 import (
 	"testing"
 
-	"github.com/rthaines211/gutter-server/metadata"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/metadata"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 func TestApplyCredits(t *testing.T) {

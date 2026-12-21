@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/rthaines211/gutter-server/server/admin"
+	"github.com/rthaines211/local-comic-server/server/admin"
 )
 
 // HandleHealthz reports liveness including media-mount health. A stale bind

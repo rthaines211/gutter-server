@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/rthaines211/gutter-server/push"
+	"github.com/rthaines211/local-comic-server/push"
 )
 
 // State persists between launchd ticks.

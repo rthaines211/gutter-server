@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/cache"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/cache"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 var bubblePages = [][]byte{[]byte("page-zero"), []byte("page-one"), []byte("page-two")}

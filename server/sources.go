@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/rthaines211/gutter-server/store"
-	"github.com/rthaines211/gutter-server/writeback"
+	"github.com/rthaines211/local-comic-server/store"
+	"github.com/rthaines211/local-comic-server/writeback"
 )
 
 type sourceInfo struct {

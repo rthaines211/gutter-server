@@ -1,6 +1,6 @@
 package match
 
-import "github.com/rthaines211/gutter-server/store"
+import "github.com/rthaines211/local-comic-server/store"
 
 func firstNonEmpty(a, b string) string {
 	if a != "" {

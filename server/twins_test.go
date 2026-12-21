@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rthaines211/gutter-server/cache"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/cache"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // twinLib lays out the production shape: the organized folder holds #1-#2

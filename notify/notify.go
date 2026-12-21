@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rthaines211/gutter-server/push"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/push"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // failureWindow caps failure pushes to one per kind per window.

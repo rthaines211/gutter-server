@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rthaines211/gutter-server/match"
-	"github.com/rthaines211/gutter-server/match/gcd/gcdtest"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/match"
+	"github.com/rthaines211/local-comic-server/match/gcd/gcdtest"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // A GCD series in the fixture below, shared by the two cross/same-source

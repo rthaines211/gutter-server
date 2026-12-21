@@ -13,12 +13,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rthaines211/gutter-server/match"
-	"github.com/rthaines211/gutter-server/match/gcd"
-	"github.com/rthaines211/gutter-server/match/localcv"
-	"github.com/rthaines211/gutter-server/match/parse"
-	"github.com/rthaines211/gutter-server/rename"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/match"
+	"github.com/rthaines211/local-comic-server/match/gcd"
+	"github.com/rthaines211/local-comic-server/match/localcv"
+	"github.com/rthaines211/local-comic-server/match/parse"
+	"github.com/rthaines211/local-comic-server/rename"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 type OpKind string

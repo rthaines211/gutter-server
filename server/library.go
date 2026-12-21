@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rthaines211/gutter-server/archive"
-	"github.com/rthaines211/gutter-server/comicvine"
-	"github.com/rthaines211/gutter-server/metadata"
-	"github.com/rthaines211/gutter-server/server/admin"
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/archive"
+	"github.com/rthaines211/local-comic-server/comicvine"
+	"github.com/rthaines211/local-comic-server/metadata"
+	"github.com/rthaines211/local-comic-server/server/admin"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 type LibrarySeriesResponse struct {

@@ -14,8 +14,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/rthaines211/gutter-server/config"
-	"github.com/rthaines211/gutter-server/push"
+	"github.com/rthaines211/local-comic-server/config"
+	"github.com/rthaines211/local-comic-server/push"
 )
 
 func main() {

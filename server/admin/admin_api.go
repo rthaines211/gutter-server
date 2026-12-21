@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/rthaines211/gutter-server/store"
+	"github.com/rthaines211/local-comic-server/store"
 )
 
 // JSON admin API under /admin/ (the HTML console stays under /_admin/).
