@@ -3,9 +3,11 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -55,6 +57,29 @@ func TestHistory(t *testing.T) {
 	h, err := NewClient(srv.URL, pw).History(context.Background())
 	if err != nil || len(h) != 1 || h[0].ComicID != "c1" || path != "/stats/history?page=1&limit=200" {
 		t.Fatalf("h %+v err %v path %s", h, err, path)
+	}
+}
+
+func TestEachCallUsesItsOwnConnection(t *testing.T) {
+	var conns atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"server_time":5}`))
+	}))
+	srv.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+	c := NewClient(srv.URL, pw)
+	for range 2 {
+		if _, err := c.Sync(context.Background(), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := conns.Load(); n != 2 {
+		t.Fatalf("%d connections for 2 calls", n)
 	}
 }
 

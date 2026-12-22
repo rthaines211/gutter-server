@@ -38,8 +38,12 @@ type Client struct {
 
 func NewClient(baseURL, password string) *Client {
 	return &Client{baseURL: baseURL, password: password, http: &http.Client{
-		Timeout:       4 * time.Minute,
-		Transport:     &http.Transport{DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext},
+		Timeout: 4 * time.Minute,
+		Transport: &http.Transport{
+			DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
+			// A kept connection that died would use up the 4 minutes, not the 10 s.
+			DisableKeepAlives: true,
+		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
