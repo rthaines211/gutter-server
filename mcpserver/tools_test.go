@@ -360,6 +360,53 @@ func TestNextIssueSkipsWhatWasRead(t *testing.T) {
 	}
 }
 
+func TestCopiesShareNumberAndName(t *testing.T) {
+	batman := []string{"Batman 001.cbz", "Batman Annual 001.cbz", "Batman Special 001.cbz"}
+	saga := []string{"Saga 001.cbz", "Saga #1 (Variant).cbr", "SAGA 001 (2012) [Digital].cbz"}
+	bare := []string{"001.cbz", "001 (Variant).cbz"}
+	for _, c := range []struct {
+		name  string
+		files []string // all number 1
+		at    map[int]int
+		want  string
+	}{
+		{"annual after issue 1", batman, map[int]int{1: 20}, "Batman Annual 001"},
+		{"special after the annual", batman, map[int]int{1: 20, 2: 20}, "Batman Special 001"},
+		{"back to issue 1", batman, map[int]int{2: 20, 3: 20}, "Batman 001"},
+		{"copies of a read issue", saga, map[int]int{1: 20}, ""},
+		{"middle copy read", saga, map[int]int{2: 20}, ""},
+		{"last copy read", saga, map[int]int{3: 20}, ""},
+		{"no letters", bare, map[int]int{1: 20}, ""},
+		{"the copy that was started", saga, map[int]int{2: 5}, "Saga #1 (Variant)"},
+		{"no copy started", saga, nil, "Saga 001"},
+	} {
+		var s shelf
+		x := s.add("x", "X", len(c.files))
+		for i, file := range c.files {
+			x.Issues[i].Name, x.Issues[i].Number = file, "1"
+		}
+		for i, page := range c.at {
+			s.progress(fmt.Sprintf("x-%d", i), page, 20, daysAgo(1))
+		}
+		got := ""
+		if n := call[detailsOut](t, open(t, s.serve(t)), "series_details", map[string]any{"id": "x"}).NextIssue; n != nil {
+			got = n.Name
+		}
+		if got != c.want {
+			t.Errorf("%s: next %q, want %q", c.name, got, c.want)
+		}
+	}
+
+	var s shelf // the started copy is also picked after a read issue
+	x := s.add("x", "X", 3)
+	x.Issues[2].Number = "2"
+	s.finish("x", 1, 1, daysAgo(1))
+	s.progress("x-3", 5, 20, daysAgo(1))
+	if n := call[detailsOut](t, open(t, s.serve(t)), "series_details", map[string]any{"id": "x"}).NextIssue; n == nil || n.Name != "X 003" {
+		t.Errorf("after a read issue: next %+v", n)
+	}
+}
+
 func TestOverviewSaysWhatIsMissing(t *testing.T) {
 	var s shelf
 	s.add("a", "A", 1).Genres = []string{"Crime"}

@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -430,22 +431,24 @@ func describe(snap *Snapshot, s *server.SyncSeriesResponse) (info seriesInfo, la
 }
 
 // nextIssue picks the first issue left to read after the last one read, else
-// the first left to read, else -1. Neighbours with the same number are copies
-// of one issue: reading one reads them all.
+// the first left to read, else -1. Neighbouring copies of an issue count as
+// one: reading one reads them all, and a started copy is the one to go on with.
 func nextIssue(snap *Snapshot, issues []server.IssueResponse) int {
 	first, next := -1, -1
 	for i := 0; i < len(issues); {
 		end := i + 1
-		for end < len(issues) && issues[i].Number != "" && issues[end].Number == issues[i].Number {
+		for end < len(issues) && sameIssue(issues[i], issues[end]) {
 			end++
 		}
 		switch {
 		case slices.ContainsFunc(issues[i:end], snap.wasRead):
 			next = -1
 		case next < 0:
-			next = i
+			next = i + max(0, slices.IndexFunc(issues[i:end], func(iss server.IssueResponse) bool {
+				return snap.State(iss.ID) == "in_progress"
+			}))
 			if first < 0 {
-				first = i
+				first = next
 			}
 		}
 		i = end
@@ -454,6 +457,23 @@ func nextIssue(snap *Snapshot, issues []server.IssueResponse) int {
 		return first
 	}
 	return next
+}
+
+// brackets are the groups that tell copies apart: "(Variant)", "[Digital]".
+var brackets = regexp.MustCompile(`\([^)]*\)|\[[^\]]*\]`)
+
+// sameIssue reports whether two files are copies of one issue: the same number,
+// and the same letters in the name, so "Batman Annual 001" isn't "Batman 001".
+func sameIssue(a, b server.IssueResponse) bool {
+	letters := func(iss server.IssueResponse) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) {
+				return unicode.ToLower(r)
+			}
+			return -1
+		}, brackets.ReplaceAllString(issueName(iss.Name), ""))
+	}
+	return a.Number != "" && a.Number == b.Number && letters(a) == letters(b)
 }
 
 // wasRead reports whether an issue is finished or was left on its last page.
