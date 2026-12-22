@@ -18,16 +18,21 @@ import (
 type fake struct {
 	mu        sync.Mutex
 	sinces    []string
+	reqs      []string // every request: method and path
 	syncFn    func(n int, since string) (int, string)
 	histCode  atomic.Int32
 	histStall bool // history never answers until the caller gives up
+	hist      string
 	srv       *httptest.Server
 }
 
 func newFake(t *testing.T, syncFn func(n int, since string) (int, string)) *fake {
-	f := &fake{syncFn: syncFn}
+	f := &fake{syncFn: syncFn, hist: `{"sessions":[{"comic_id":"i1","pages_read":3}]}`}
 	f.histCode.Store(200)
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.reqs = append(f.reqs, r.Method+" "+r.URL.Path)
+		f.mu.Unlock()
 		if r.URL.Path == "/stats/history" {
 			if f.histStall {
 				<-r.Context().Done()
@@ -37,7 +42,7 @@ func newFake(t *testing.T, syncFn func(n int, since string) (int, string)) *fake
 				w.WriteHeader(int(c))
 				return
 			}
-			w.Write([]byte(`{"sessions":[{"comic_id":"i1","pages_read":3}]}`))
+			w.Write([]byte(f.hist))
 			return
 		}
 		f.mu.Lock()
