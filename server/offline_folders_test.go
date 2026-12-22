@@ -258,6 +258,7 @@ func TestOfflineFolderRefusesRenames(t *testing.T) {
 	for _, r := range []*http.Request{
 		httptest.NewRequest("PUT", "/series/beta/rename-folder", strings.NewReader(`{"name":"Renamed"}`)),
 		httptest.NewRequest("POST", "/series/beta/apply-template", nil),
+		httptest.NewRequest("PUT", "/comics/"+store.PathToID("Beta/Beta 001.cbz")+"/rename", strings.NewReader(`{"name":"Renamed"}`)),
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, r)
@@ -265,7 +266,21 @@ func TestOfflineFolderRefusesRenames(t *testing.T) {
 			t.Errorf("%s = %d %s", r.URL.Path, rec.Code, rec.Body.String())
 		}
 	}
-	if _, err := os.Stat(filepath.Join(a, "Beta")); err != nil {
+	if _, err := os.Stat(filepath.Join(a, "Beta", "Beta 001.cbz")); err != nil {
 		t.Errorf("the online folder's series was renamed: %v", err)
+	}
+}
+
+// An offline folder's comics are no sign that the other folder is there.
+func TestOfflineFolderDoesNotVouchForAnotherInKosyncIndex(t *testing.T) {
+	srv, _, a, b := serveOffline(t)
+	store.SetOfflineRoots(nil)
+	ix := srv.kosyncIndexer()
+	ix.reindex(srv, true)
+	store.SetOfflineRoots([]string{b})
+	os.RemoveAll(a) // unmounted, not declared
+	ix.reindex(srv, true)
+	if after, _ := srv.Store.ListKosyncDocuments(); len(after) != 4 {
+		t.Errorf("index has %d comics, want 4", len(after))
 	}
 }

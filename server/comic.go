@@ -326,6 +326,15 @@ func (s *Server) HandleRenameComic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Another root can hold a file with this id; it would be renamed in the
+	// offline one's place.
+	if seriesID, err := s.Store.SeriesIDForComic(id); err == nil {
+		if series, err := s.Store.GetSeries(seriesID); err == nil && store.FolderOffline(series.FolderPath) {
+			writeJSONError(w, http.StatusConflict, store.OfflineRefusal)
+			return
+		}
+	}
+
 	// Resolve absolute path on disk
 	absPath, err := s.resolveComicPath(id)
 	if err != nil {

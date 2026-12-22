@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### New
+
+- **Start with some comics folders offline.** `-offline <path>` (repeat for
+  each folder, alongside `-bookmark`) names a folder whose drive or share is
+  away. The server starts and scans the other folders, and keeps the offline
+  folder's series, matches and reading progress. Its pages answer 404 until
+  the server is started without the flag for that folder.
+
+### Fixed
+
+- A scan no longer removes the series of a share that unmounted while the
+  server was running and left an empty folder behind. A drive plugged back in
+  is recognized by the series on it and scans as normal.
+
 ### Renamed
 
 - **Gutter Server is now LCS: Local Comic Server.** The status page, the

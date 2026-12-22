@@ -368,7 +368,7 @@ func (ix *kosyncIndex) reindex(s *Server, force bool) bool {
 				continue
 			}
 			if store.FolderOffline(sr.FolderPath) {
-				seen[iss.ID] = true // away, not gone
+				delete(known, iss.ID) // away, not gone: leave its row alone
 				continue
 			}
 			abs, err := s.resolveComicPath(iss.ID)
