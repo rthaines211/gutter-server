@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -63,8 +64,14 @@ func (c *Client) History(ctx context.Context) ([]server.SessionHistoryEntry, err
 	return out.Sessions, nil
 }
 
+// msg fills in the address, hiding any password typed inside it. An address
+// that doesn't parse is not echoed.
 func (c *Client) msg(m string) UserError {
-	return UserError(strings.ReplaceAll(m, "{url}", c.baseURL))
+	addr := "the saved address"
+	if u, err := url.Parse(c.baseURL); err == nil {
+		addr = u.Redacted()
+	}
+	return UserError(strings.ReplaceAll(m, "{url}", addr))
 }
 
 func (c *Client) get(ctx context.Context, pathAndQuery string, out any) error {

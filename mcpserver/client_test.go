@@ -134,3 +134,12 @@ func TestRefusesRedirect(t *testing.T) {
 		t.Fatal("redirect was followed")
 	}
 }
+
+func TestMessagesHideLoginInAddress(t *testing.T) {
+	for _, addr := range []string{"http://me:hunter2@127.0.0.1:1", "http://me:hunter2@127.0.0.1:1/%zz"} {
+		_, err := NewClient(addr, pw).Sync(context.Background(), 0)
+		if err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Fatalf("%s: message shows the login: %v", addr, err)
+		}
+	}
+}
