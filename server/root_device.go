@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -82,14 +84,37 @@ func holdsLibrary(st *store.Store, root string) bool {
 		return false
 	}
 	total, there := 0, 0
+	listings := map[string][]os.DirEntry{}
 	for _, s := range all {
 		if r, ok := store.RootOf(s.FolderPath); !ok || r != filepath.Clean(root) {
 			continue
 		}
 		total++
-		if _, err := os.Stat(s.FolderPath); err == nil {
+		if rel, err := filepath.Rel(root, s.FolderPath); err == nil && existsFold(root, rel, listings) {
 			there++
 		}
 	}
 	return total == 0 || there*2 > total
+}
+
+// existsFold reports whether rel exists under dir, ignoring case: a folder
+// renamed only in case is still there, and the scan adopts its new spelling.
+// listings caches the folders it had to read.
+func existsFold(dir, rel string, listings map[string][]os.DirEntry) bool {
+	if _, err := os.Stat(filepath.Join(dir, rel)); err == nil {
+		return true
+	}
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		entries, ok := listings[dir]
+		if !ok {
+			entries, _ = os.ReadDir(dir) // unreadable: nothing found there
+			listings[dir] = entries
+		}
+		i := slices.IndexFunc(entries, func(e os.DirEntry) bool { return strings.EqualFold(e.Name(), part) })
+		if i < 0 {
+			return false
+		}
+		dir = filepath.Join(dir, entries[i].Name())
+	}
+	return true
 }

@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/rthaines211/gutter-server/store"
 )
 
 // fakeDevices puts every folder on device 1 except those in the returned map.
@@ -206,4 +208,27 @@ func TestScanEmptyFolderOnUnknownDeviceKeepsRows(t *testing.T) {
 	emptyDir(t, b)
 	scanAgain(t, srv, a, b)
 	wantRows(t, srv.Store, "beta", 2)
+}
+
+// A remounted folder whose names changed only in case since they were stored
+// still holds the library. (Only a case-sensitive disk can fail this.)
+func TestHoldsLibraryIgnoresCase(t *testing.T) {
+	root := t.TempDir()
+	addComics(t, root, "Marvel/X-Men By Gillen/X-Men 001.cbz")
+	srv := newTestServer(t)
+	store.SetLibraryRoots([]string{root})
+	t.Cleanup(func() { store.SetLibraryRoots(nil) })
+	put := func(id, rel string) {
+		if err := srv.Store.UpsertSeries(store.Series{ID: id, Name: id, FolderPath: filepath.Join(root, rel)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("x", "marvel/X-Men by Gillen")
+	if !holdsLibrary(srv.Store, root) {
+		t.Error("a folder that differs in case was not found")
+	}
+	put("gone", "Marvel/Gone")
+	if holdsLibrary(srv.Store, root) {
+		t.Error("half of the series is not most of them")
+	}
 }
