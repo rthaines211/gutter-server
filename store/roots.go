@@ -52,6 +52,10 @@ func NestedSeries(folderPath string) bool {
 	return ok && filepath.Dir(filepath.Clean(folderPath)) != root
 }
 
+// OfflineRefusal is the user-facing reason a change to a series' files is
+// refused while its folder is offline.
+const OfflineRefusal = "This series is in a folder that's offline. Connect it and try again."
+
 // NestedRefusal is the user-facing reason rename, template and organize
 // refuse a series that sits below an intermediate folder.
 const NestedRefusal = "This series is in a nested folder. Renaming and organizing nested series isn't supported yet."

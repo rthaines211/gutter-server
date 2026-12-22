@@ -55,7 +55,7 @@ func setRootDevice(root string, dev uint64) {
 }
 
 // checkRootDevice returns the device root is on now, and false when root
-// can't be trusted to be the library. A changed device is accepted when the
+// can't be trusted to be the library. A changed or unknown device is accepted when the
 // library is there: a drive that was unplugged and plugged back in, or a
 // share mounted again, gets a new id.
 func checkRootDevice(st *store.Store, root string) (uint64, bool) {
@@ -66,7 +66,7 @@ func checkRootDevice(st *store.Store, root string) (uint64, bool) {
 	rootDevicesMu.Lock()
 	was, known := rootDevices[filepath.Clean(root)]
 	rootDevicesMu.Unlock()
-	if known && was != dev && !holdsLibrary(st, root) {
+	if (!known || was != dev) && !holdsLibrary(st, root) {
 		return dev, false
 	}
 	setRootDevice(root, dev)

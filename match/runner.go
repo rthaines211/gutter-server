@@ -224,6 +224,9 @@ func (r *Runner) Run(ctx context.Context) (Result, error) {
 		if err := ctx.Err(); err != nil {
 			return res, err
 		}
+		if store.FolderOffline(s.FolderPath) {
+			continue
+		}
 
 		existing, err := r.st.GetSeriesMatch(s.ID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -311,6 +314,9 @@ func (r *Runner) recordParsedFormat(issueID string, f parse.File) error {
 // matchSeries runs the passes for one series. forced, when set, is a volume
 // id a human chose in forcedSource; it replaces the hash/name anchor.
 func (r *Runner) matchSeries(ctx context.Context, s store.Series, forcedSource, forced string) (int, string, error) {
+	if store.FolderOffline(s.FolderPath) {
+		return 0, "", ErrOffline
+	}
 	issues, err := r.st.ListIssues(s.ID)
 	if err != nil {
 		return 0, "", err
@@ -818,6 +824,10 @@ func (r *Runner) tieBreakByFiles(cands []localcv.Volume, items []unmatchedIssue,
 	return cands
 }
 
+// ErrOffline means the series is in a folder declared offline: its files
+// can't be read, so nothing about its match may change.
+var ErrOffline = errors.New("the folder of this series is offline; connect it and try again")
+
 // libraryGone reports whether a configured library root has disappeared, which
 // is the only thing that means "the drive unmounted".
 //
@@ -842,6 +852,9 @@ func (r *Runner) tieBreakByFiles(cands []localcv.Volume, items []unmatchedIssue,
 // than carrying on.
 func (r *Runner) libraryGone() bool {
 	for _, root := range r.roots {
+		if store.RootOffline(root) {
+			continue // declared away; its series are skipped before they get here
+		}
 		// Anything other than "not there" (a permission error, say) counts as
 		// present: the conservative choice is to skip one issue, not the run.
 		if _, err := os.Stat(root); errors.Is(err, fs.ErrNotExist) {

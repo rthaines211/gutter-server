@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rthaines211/gutter-server/server/admin"
+	"github.com/rthaines211/gutter-server/store"
 )
 
 // HandleHealthz reports liveness including media-mount health. A stale bind
@@ -15,6 +16,9 @@ import (
 // that, so autoheal never restarted the container.
 func (s *Server) HandleHealthz(w http.ResponseWriter, r *http.Request) {
 	for _, dir := range s.ComicDirs {
+		if store.RootOffline(dir) {
+			continue // known to be away: restarting the server won't bring it back
+		}
 		if _, err := os.ReadDir(dir); err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			fmt.Fprintf(w, "media root unreadable: %s: %v", dir, err)

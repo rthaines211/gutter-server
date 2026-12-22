@@ -99,6 +99,9 @@ func (o *Organizer) Apply(seriesID string) (Report, error) {
 	// Unmount protection: every configured root must be reachable, or we do
 	// zero work. Same idea as match.Runner.libraryGone.
 	for _, root := range o.Roots {
+		if store.RootOffline(root) {
+			return Report{}, fmt.Errorf("library root offline: %s", root)
+		}
 		if _, err := os.Stat(root); err != nil {
 			return Report{}, fmt.Errorf("library root missing: %s", root)
 		}

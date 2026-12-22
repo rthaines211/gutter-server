@@ -31,6 +31,9 @@ type FillResult struct {
 // confirmed state.
 func (r *Runner) FillConfirmed(ctx context.Context, s store.Series) (FillResult, error) {
 	var res FillResult
+	if store.FolderOffline(s.FolderPath) {
+		return res, ErrOffline
+	}
 	m, err := r.st.GetSeriesMatch(s.ID)
 	if err != nil {
 		return res, err

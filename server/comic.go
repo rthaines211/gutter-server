@@ -85,6 +85,9 @@ func (s *Server) resolveComicPath(id string) (string, error) {
 		return "", fmt.Errorf("invalid path")
 	}
 	for _, root := range s.ComicDirs {
+		if store.RootOffline(root) {
+			continue // a stat on a dead mount can hang
+		}
 		abs := filepath.Join(root, cleaned)
 		absResolved, err := filepath.Abs(abs)
 		if err != nil || !strings.HasPrefix(absResolved, root) {

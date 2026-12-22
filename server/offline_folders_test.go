@@ -1,8 +1,11 @@
 package server
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rthaines211/gutter-server/store"
@@ -176,4 +179,93 @@ func TestScanUndeclaredMissingFolderAborts(t *testing.T) {
 	}
 	wantRows(t, srv.Store, "beta", 2)
 	wantRows(t, srv.Store, "gone", 1)
+}
+
+// serveOffline is twoFolders with b declared offline and its mount point left
+// behind holding the files, so any handler that opens b is caught.
+func serveOffline(t *testing.T) (srv *Server, h http.Handler, a, b string) {
+	t.Helper()
+	srv, a, b = twoFolders(t)
+	srv.CoverDir = t.TempDir()
+	declareOffline(t, b)
+	return srv, srv.NewRouter(), a, b
+}
+
+func get(h http.Handler, path string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+	return rec
+}
+
+func TestOfflineFolderPagesAreAnError(t *testing.T) {
+	_, h, _, _ := serveOffline(t)
+	if rec := get(h, "/comics/"+store.PathToID("Alpha/Alpha 001.cbz")+"/pages/0"); rec.Code != 200 {
+		t.Errorf("page from the online folder: %d %s", rec.Code, rec.Body.String())
+	}
+	id := store.PathToID("Beta/Beta 001.cbz")
+	for _, p := range []string{"/pages/0", "/pages/0/thumbnail", "/manifest", "/info"} {
+		if rec := get(h, "/comics/"+id+p); rec.Code < 400 {
+			t.Errorf("%s from the offline folder: %d, want an error", p, rec.Code)
+		}
+	}
+}
+
+func TestOfflineFolderDoesNotFailHealthz(t *testing.T) {
+	_, h, _, b := serveOffline(t)
+	os.RemoveAll(b)
+	if rec := get(h, "/healthz"); rec.Code != 200 {
+		t.Errorf("healthz = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestOfflineFolderInSources(t *testing.T) {
+	srv, _, a, b := serveOffline(t)
+	got := getSources(t, srv)
+	if len(got) != 2 || got[0].Path != a || !got[0].Online || got[1].Path != b || got[1].Online || got[1].Writable || got[1].SeriesCount != 1 {
+		t.Errorf("sources = %+v", got)
+	}
+}
+
+func TestOfflineFolderNotBrowsed(t *testing.T) {
+	_, h, _, _ := serveOffline(t)
+	if body := get(h, "/browse").Body.String(); !strings.Contains(body, "Alpha") || strings.Contains(body, "Beta") {
+		t.Errorf("browse = %s", body)
+	}
+}
+
+// The KOReader index drops comics it can't find once any comic is found.
+func TestOfflineFolderKeepsKosyncIndex(t *testing.T) {
+	srv, _, _, _ := serveOffline(t)
+	store.SetOfflineRoots(nil)
+	ix := srv.kosyncIndexer()
+	ix.reindex(srv, true)
+	before, _ := srv.Store.ListKosyncDocuments()
+	if len(before) != 4 {
+		t.Fatalf("indexed %d comics, want 4", len(before))
+	}
+	store.SetOfflineRoots([]string{srv.ComicDirs[1]})
+	ix.reindex(srv, true)
+	if after, _ := srv.Store.ListKosyncDocuments(); len(after) != 4 {
+		t.Errorf("index has %d comics, want 4", len(after))
+	}
+}
+
+// These find the folder by name in any root: with b offline they would rename
+// a's folder and move b's rows to it.
+func TestOfflineFolderRefusesRenames(t *testing.T) {
+	_, h, a, _ := serveOffline(t)
+	addComics(t, a, "Beta/Beta 001.cbz")
+	for _, r := range []*http.Request{
+		httptest.NewRequest("PUT", "/series/beta/rename-folder", strings.NewReader(`{"name":"Renamed"}`)),
+		httptest.NewRequest("POST", "/series/beta/apply-template", nil),
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "offline") {
+			t.Errorf("%s = %d %s", r.URL.Path, rec.Code, rec.Body.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(a, "Beta")); err != nil {
+		t.Errorf("the online folder's series was renamed: %v", err)
+	}
 }

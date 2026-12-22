@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/rthaines211/gutter-server/store"
 )
 
 type BrowseItem struct {
@@ -32,6 +34,9 @@ func (s *Server) HandleBrowse(w http.ResponseWriter, r *http.Request) {
 
 	var items []BrowseItem
 	for _, root := range s.ComicDirs {
+		if store.RootOffline(root) {
+			continue
+		}
 		absPath := filepath.Join(root, cleaned)
 		absResolved, err := filepath.Abs(absPath)
 		if err != nil || !strings.HasPrefix(absResolved, root) {

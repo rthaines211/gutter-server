@@ -194,3 +194,16 @@ func TestScanRecordsDeviceOfNewFolder(t *testing.T) {
 	scanAgain(t, srv, a, b)
 	wantRows(t, srv.Store, "beta", 2)
 }
+
+// The folder couldn't be read at start, so no device was recorded, and it is
+// an empty leftover now.
+func TestScanEmptyFolderOnUnknownDeviceKeepsRows(t *testing.T) {
+	srv, a, b := twoFolders(t)
+	fakeDevices(t)
+	rootDevicesMu.Lock()
+	delete(rootDevices, b)
+	rootDevicesMu.Unlock()
+	emptyDir(t, b)
+	scanAgain(t, srv, a, b)
+	wantRows(t, srv.Store, "beta", 2)
+}

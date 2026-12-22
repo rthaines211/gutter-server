@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rthaines211/gutter-server/match"
 	"github.com/rthaines211/gutter-server/store"
 )
 
@@ -375,6 +376,15 @@ func (a *Admin) setVolume(ctx context.Context, id, source, vol string) error {
 	}
 	if m.State == store.MatchStateConfirmed {
 		return ErrAlreadyConfirmed
+	}
+	// Before anything is dropped: a re-pin rebuilds the issue matches from
+	// the files.
+	s, err := a.Store.GetSeries(id)
+	if err != nil {
+		return err
+	}
+	if store.FolderOffline(s.FolderPath) {
+		return match.ErrOffline
 	}
 	ims, err := a.Store.ListIssueMatchesForSeries(id)
 	if err != nil {

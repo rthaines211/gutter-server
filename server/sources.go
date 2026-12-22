@@ -38,8 +38,11 @@ func (s *Server) HandleSources(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]sourceInfo, 0, len(dirs))
 	for _, dir := range dirs {
-		_, err := os.ReadDir(dir)
-		online := err == nil
+		online := false
+		if !store.RootOffline(dir) {
+			_, err := os.ReadDir(dir)
+			online = err == nil
+		}
 		out = append(out, sourceInfo{dir, online, online && writeback.Writable([]string{dir}), counts[dir]})
 	}
 	writeJSON(w, out)
