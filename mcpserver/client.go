@@ -1,0 +1,106 @@
+// Package mcpserver answers Claude's questions about the user's comic
+// library by reading it from another gutter-server.
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rthaines211/gutter-server/server"
+)
+
+// UserError is a message meant to be shown to the user as is.
+type UserError string
+
+func (e UserError) Error() string { return string(e) }
+
+const (
+	msgNotSet      = "Set your reading server in LCS Settings."
+	msgLoading     = "Your library is still loading. Try again in a minute."
+	msgKeychain    = "LCS can't read the saved password. Open LCS Settings and save the reading server again."
+	msgUnreachable = "Can't reach your reading server at {url}. Is the Mac on your home network or Tailscale?"
+	msgChanged     = "Your reading server changed in LCS. Quit Claude and open it again."
+	msgPassword    = "The reading server refused the password. Update it in LCS Settings."
+	msgNotComics   = "{url} answered, but it isn't a comic server."
+)
+
+// Client reads a reading server. It only ever sends GET requests.
+type Client struct {
+	baseURL, password string
+	http              *http.Client
+}
+
+func NewClient(baseURL, password string) *Client {
+	return &Client{baseURL: baseURL, password: password, http: &http.Client{
+		Timeout:       4 * time.Minute,
+		Transport:     &http.Transport{DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+func (c *Client) Sync(ctx context.Context, since int64) (*server.SyncResponse, error) {
+	var out server.SyncResponse
+	if err := c.get(ctx, "/sync?since="+strconv.FormatInt(since, 10), &out); err != nil {
+		return nil, err
+	}
+	if out.ServerTime == 0 {
+		return nil, c.msg(msgNotComics)
+	}
+	return &out, nil
+}
+
+func (c *Client) History(ctx context.Context) ([]server.SessionHistoryEntry, error) {
+	var out server.StatsHistoryResponse
+	if err := c.get(ctx, "/stats/history?page=1&limit=200", &out); err != nil {
+		return nil, err
+	}
+	return out.Sessions, nil
+}
+
+func (c *Client) msg(m string) UserError {
+	return UserError(strings.ReplaceAll(m, "{url}", c.baseURL))
+}
+
+func (c *Client) get(ctx context.Context, pathAndQuery string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+pathAndQuery, nil)
+	if err != nil {
+		return c.msg(msgNotComics)
+	}
+	req.SetBasicAuth("lcs", c.password)
+	req.Header.Set("X-Device-ID", "claude-lcs")
+	req.Header.Set("X-Device-Name", "Claude (LCS)")
+	// Transport errors are never passed on: they can quote the request.
+	resp, err := c.http.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return c.msg(msgUnreachable)
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return c.msg(msgPassword)
+	case resp.StatusCode >= 500: // a proxy's 502/503 means the server is away
+		return c.msg(msgUnreachable)
+	case resp.StatusCode != http.StatusOK:
+		return c.msg(msgNotComics)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return c.msg(msgUnreachable)
+	}
+	if json.Unmarshal(body, out) != nil {
+		return c.msg(msgNotComics)
+	}
+	return nil
+}
