@@ -64,12 +64,12 @@ func (c *Client) History(ctx context.Context) ([]server.SessionHistoryEntry, err
 	return out.Sessions, nil
 }
 
-// msg fills in the address, hiding any password typed inside it. An address
-// that doesn't parse is not echoed.
+// msg fills in the address. Only scheme, host and path are shown, so a login
+// typed inside the address never appears; anything odd is not echoed.
 func (c *Client) msg(m string) UserError {
 	addr := "the saved address"
-	if u, err := url.Parse(c.baseURL); err == nil {
-		addr = u.Redacted()
+	if u, err := url.Parse(c.baseURL); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+		addr = u.Scheme + "://" + u.Host + u.Path
 	}
 	return UserError(strings.ReplaceAll(m, "{url}", addr))
 }
