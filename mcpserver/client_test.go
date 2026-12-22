@@ -136,10 +136,14 @@ func TestRefusesRedirect(t *testing.T) {
 }
 
 func TestMessagesHideLoginInAddress(t *testing.T) {
-	for _, addr := range []string{"http://me:hunter2@127.0.0.1:1", "http:me:hunter2@127.0.0.1:1", "http:/me:hunter2@127.0.0.1:1", "me:hunter2@127.0.0.1:1", "http://me:hunter2@127.0.0.1:1/%zz"} {
+	for _, addr := range []string{
+		"http://me:hunter2@127.0.0.1:1", "http:me:hunter2@127.0.0.1:1", "http:/me:hunter2@127.0.0.1:1",
+		"me:hunter2@127.0.0.1:1", "http://me:hunter2@127.0.0.1:1/%zz",
+		"http://http://me:hunter2@127.0.0.1:1", "http://me:12/hunter2@127.0.0.1:1",
+	} {
 		_, err := NewClient(addr, pw).Sync(context.Background(), 0)
-		if err == nil || strings.Contains(err.Error(), "hunter2") {
-			t.Fatalf("%s: message shows the login: %v", addr, err)
+		if err == nil || strings.Contains(err.Error(), "hunter2") || !strings.Contains(err.Error(), "the saved address") {
+			t.Fatalf("%s: %v", addr, err)
 		}
 	}
 }

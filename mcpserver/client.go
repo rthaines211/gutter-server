@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -64,12 +63,12 @@ func (c *Client) History(ctx context.Context) ([]server.SessionHistoryEntry, err
 	return out.Sessions, nil
 }
 
-// msg fills in the address. Only scheme, host and path are shown, so a login
-// typed inside the address never appears; anything odd is not echoed.
+// msg fills in the address. An address with a login, query or fragment in it
+// is not echoed, so a password typed there never reaches a message.
 func (c *Client) msg(m string) UserError {
-	addr := "the saved address"
-	if u, err := url.Parse(c.baseURL); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
-		addr = u.Scheme + "://" + u.Host + u.Path
+	addr := c.baseURL
+	if strings.ContainsAny(addr, "@?#") {
+		addr = "the saved address"
 	}
 	return UserError(strings.ReplaceAll(m, "{url}", addr))
 }
