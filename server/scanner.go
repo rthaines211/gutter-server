@@ -128,6 +128,19 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		skipped = append(skipped, dir)
 	}
 
+	// walkedOn: the device each root was on when its walk began. A root that
+	// is elsewhere later in the scan went away meanwhile (even if it came
+	// back): what was listed under it proves nothing.
+	walkedOn := map[string]uint64{}
+	recheckRoots := func() {
+		for root, dev := range walkedOn {
+			if now, ok := deviceOf(root); !ok || now != dev {
+				skip(root, errRootMoved)
+				delete(walkedOn, root)
+			}
+		}
+	}
+
 	isRoot := map[string]bool{}
 	for _, r := range comicDirs {
 		isRoot[filepath.Clean(r)] = true
@@ -158,6 +171,12 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 			}
 			return fmt.Errorf("scanner: root %s unreadable, aborting scan: %w", root, err)
 		}
+		dev, ok := checkRootDevice(st, root)
+		if !ok {
+			skip(root, errRootMoved)
+			continue
+		}
+		walkedOn[root] = dev
 		filepath.WalkDir(resolved, func(walked string, d fs.DirEntry, err error) error {
 			rel, _ := filepath.Rel(resolved, walked)
 			dir := filepath.Join(root, rel)
@@ -190,6 +209,8 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 			return nil
 		})
 	}
+
+	recheckRoots()
 
 	// Two folders in one parent can slugify to one series id: Mylar's folder_format strips
 	// colons, so new issues land in "Rook Exodus (2024)" beside the organized
@@ -418,6 +439,7 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 	// Prune what's gone, but keep series under a folder we couldn't read:
 	// their files may still be there. An unreadable folder with no series in
 	// it (lost+found) doesn't stop pruning.
+	recheckRoots()
 	allSeries, listErr := st.ListSeries()
 	keepIDs := append([]string(nil), allIDs...)
 	allIDSet := make(map[string]bool, len(allIDs))
