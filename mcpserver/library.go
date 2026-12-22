@@ -136,6 +136,12 @@ func (l *Library) fetch(ctx context.Context) (*Snapshot, error) {
 			progress[v.ComicID] = v
 		}
 	}
+	if l.since > 0 && (resp.ServerTime < l.since || len(series) < len(seriesIDs) || len(progress) < len(progressIDs)) {
+		// The server's data went back (a restored backup), so what we hold can't
+		// be trusted: start again from nothing, once, as since is now 0.
+		l.since, l.series, l.progress = 0, nil, nil
+		return l.fetch(ctx)
+	}
 	l.since, l.series, l.progress = resp.ServerTime, series, progress
 
 	s := &Snapshot{Progress: progress, Series: make([]server.SyncSeriesResponse, 0, len(series))}

@@ -120,6 +120,9 @@ func TestProgressChangeWithoutSeriesChange(t *testing.T) {
 	if second.State("i1") != "finished" || len(second.Series) != 1 {
 		t.Fatalf("second %s, %d series", second.State("i1"), len(second.Series))
 	}
+	if got := f.calls(); !reflect.DeepEqual(got, []string{"0", "1000"}) {
+		t.Fatalf("calls %v", got)
+	}
 	// an earlier Snapshot never changes
 	if first.State("i1") != "unread" || len(first.Progress) != 0 {
 		t.Fatal("first snapshot changed")
@@ -286,6 +289,77 @@ func TestChangesNotListedAreSkipped(t *testing.T) {
 	s := snap(t, f.library())
 	if len(s.Series) != 1 || s.Series[0].ID != "s1" || len(s.Progress) != 1 || s.State("i2") != "unread" {
 		t.Fatalf("%+v %+v", s.Series, s.Progress)
+	}
+	// s3 has no data, but this was everything the server has
+	if got := f.calls(); !reflect.DeepEqual(got, []string{"0"}) {
+		t.Fatalf("calls %v", got)
+	}
+}
+
+// The server was put back to an older copy of its data: what it lists and what
+// it sends as changed no longer add up, so everything is loaded again.
+func TestLoadsEverythingAgainWhenTheServerWentBack(t *testing.T) {
+	const old = 5000 // the first sync's server_time
+	both := ser("s1", "Old", "i1") + "," + ser("s2", "B", "i2")
+	for _, c := range []struct{ name, changes string }{
+		{"progress without data", body(6000, "", `"s1"`, "", `"i1","i3"`)},
+		{"series without data", body(6000, "", `"s1","s2"`, "", `"i1"`)},
+		{"earlier server time", body(old-1, "", `"s1"`, "", `"i1"`)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var failFull atomic.Bool
+			f := newFake(t, func(n int, since string) (int, string) {
+				switch {
+				case n == 1:
+					return 200, body(old, ser("s1", "Old", "i1"), `"s1"`, prog("i1", 1, 5), `"i1"`)
+				case since != "0":
+					return 200, c.changes
+				case failFull.Load():
+					return 500, ""
+				}
+				// i1's progress is listed but not sent: the old copy must not fill in
+				return 200, body(7000, ser("s1", "New", "i1")+","+ser("s2", "B", "i2"), `"s1","s2"`, prog("i3", 5, 5), `"i1","i3"`)
+			})
+			l := f.library()
+			first := snap(t, l)
+			failFull.Store(true)
+			s, err := l.Snapshot(context.Background())
+			if s != nil {
+				t.Fatal("answered from data that doesn't add up")
+			}
+			wantMsg(t, err, msgUnreachable, f.srv.URL)
+			if got := f.calls(); !reflect.DeepEqual(got, []string{"0", "5000", "0"}) {
+				t.Fatalf("calls %v", got)
+			}
+			failFull.Store(false)
+			s = snap(t, l)
+			if len(s.Series) != 2 || s.Series[1].Name != "New" || s.State("i3") != "finished" || s.State("i1") != "unread" {
+				t.Fatalf("%+v %+v", s.Series, s.Progress)
+			}
+			if first.Series[0].Name != "Old" || first.State("i1") != "in_progress" {
+				t.Fatal("first snapshot changed")
+			}
+		})
+		t.Run(c.name+", one extra call", func(t *testing.T) {
+			f := newFake(t, func(n int, since string) (int, string) {
+				switch n {
+				case 1:
+					return 200, body(old, ser("s1", "Old", "i1"), `"s1"`, prog("i1", 1, 5), `"i1"`)
+				case 2:
+					return 200, c.changes
+				}
+				return 200, body(4000, both, `"s1","s2"`, prog("i3", 5, 5), `"i1","i3"`)
+			})
+			l := f.library()
+			snap(t, l)
+			s := snap(t, l)
+			if got := f.calls(); !reflect.DeepEqual(got, []string{"0", "5000", "0"}) {
+				t.Fatalf("calls %v", got)
+			}
+			if len(s.Series) != 2 || s.State("i3") != "finished" || s.State("i1") != "unread" {
+				t.Fatalf("%+v %+v", s.Series, s.Progress)
+			}
+		})
 	}
 }
 
