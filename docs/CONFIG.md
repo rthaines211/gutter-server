@@ -28,6 +28,19 @@ password) or `Bearer <GUTTER_API_KEY>`. Only `GET /healthz` is open.
 | `GUTTER_WRITEBACK` | off | `true` turns on writing metadata into your files (also needs a read-write mount). `true` or `false` overrides `writeback_disabled`. |
 | `GUTTER_SCAN_INTERVAL` | `30m` | How often to rescan. `off` means manual scans only. |
 
+### Reading helper for an AI app
+
+`gutter-server -mcp` answers an AI app such as Claude over standard input
+and output, reading your history from another LCS server. It only reads:
+it never changes your library or progress. It uses no config file or
+database and opens no port, and it ends when the app closes it. The LCS Mac
+app starts it and sets these itself; set them only to run it by hand.
+
+| Variable | Meaning |
+|---|---|
+| `LCS_READING_URL` | Address of the LCS server to read, such as `http://homelab:8080`. |
+| `LCS_READING_PASSWORD` | That server's password. |
+
 ## Config file keys
 
 | Key | Default | Meaning |

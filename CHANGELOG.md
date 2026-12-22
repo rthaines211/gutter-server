@@ -4,6 +4,14 @@
 
 ### New
 
+- **Let an AI app suggest what to read next.** `-mcp` starts LCS as a
+  helper that answers an AI app (such as Claude) over standard input and
+  output, using your reading history from another LCS server. It only
+  reads: it never changes your library or your reading progress, and it
+  ends when the app closes it. It needs no config file, database or port.
+  The LCS Mac app starts it and sets `LCS_READING_URL` (the server's
+  address) and `LCS_READING_PASSWORD` itself; you only set them to run it by
+  hand.
 - **Start with some comics folders offline.** `-offline <path>` (repeat for
   each folder, alongside `-bookmark`) names a folder whose drive or share is
   away. The server starts and scans the other folders, and keeps the offline
