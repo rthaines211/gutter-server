@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/rthaines211/gutter-server/match"
@@ -51,6 +52,11 @@ func (a *Admin) RunPipeline(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// A series in an offline folder stays pending until its files are back.
+	ids = slices.DeleteFunc(ids, func(id string) bool {
+		s, err := a.Store.GetSeries(id)
+		return err == nil && store.FolderOffline(s.FolderPath)
+	})
 	if len(ids) == 0 {
 		return nil // nothing arrived: no run row, no noise
 	}

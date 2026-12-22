@@ -85,6 +85,9 @@ func (s *Server) resolveComicPath(id string) (string, error) {
 		return "", fmt.Errorf("invalid path")
 	}
 	for _, root := range s.ComicDirs {
+		if store.RootOffline(root) {
+			continue // a stat on a dead mount can hang
+		}
 		abs := filepath.Join(root, cleaned)
 		absResolved, err := filepath.Abs(abs)
 		if err != nil || !strings.HasPrefix(absResolved, root) {
@@ -321,6 +324,15 @@ func (s *Server) HandleRenameComic(w http.ResponseWriter, r *http.Request) {
 	if s.isTwinFolderComic(id, filepath.Base(relPath)) {
 		writeJSONError(w, http.StatusConflict, "comic is in a downloader's twin folder; merge the folders first")
 		return
+	}
+
+	// Another root can hold a file with this id; it would be renamed in the
+	// offline one's place.
+	if seriesID, err := s.Store.SeriesIDForComic(id); err == nil {
+		if series, err := s.Store.GetSeries(seriesID); err == nil && store.FolderOffline(series.FolderPath) {
+			writeJSONError(w, http.StatusConflict, store.OfflineRefusal)
+			return
+		}
 	}
 
 	// Resolve absolute path on disk

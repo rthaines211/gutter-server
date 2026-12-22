@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/rthaines211/gutter-server/archive"
+	"github.com/rthaines211/gutter-server/store"
 )
 
 // pageOrderMigration names the one-time pass that moved stored page numbers
@@ -32,6 +33,10 @@ func (s *Server) MigratePageOrder() {
 	}
 	if len(ids) > 0 {
 		for _, root := range s.ComicDirs {
+			if store.RootOffline(root) {
+				log.Printf("page order: library %s is offline, will retry next start", root)
+				return
+			}
 			if entries, err := os.ReadDir(root); err != nil || len(entries) == 0 {
 				log.Printf("page order: library %s not available, will retry next start", root)
 				return

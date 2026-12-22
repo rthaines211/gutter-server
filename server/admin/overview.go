@@ -67,6 +67,10 @@ func (a *Admin) handleOverview(w http.ResponseWriter, r *http.Request) {
 				vi.SeriesCount++
 			}
 		}
+		if store.RootOffline(dir) {
+			volumes = append(volumes, vi)
+			continue
+		}
 		if _, err := os.Stat(dir); err == nil {
 			vi.Mounted = true
 		}

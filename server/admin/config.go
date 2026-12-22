@@ -55,8 +55,9 @@ func (a *Admin) handleConfig(w http.ResponseWriter, r *http.Request) {
 	dirs := make([]DirStatus, 0, len(a.ComicDirs))
 	for _, d := range a.ComicDirs {
 		mounted := false
-		if _, err := os.Stat(d); err == nil {
-			mounted = true
+		if !store.RootOffline(d) {
+			_, err := os.Stat(d)
+			mounted = err == nil
 		}
 		dirs = append(dirs, DirStatus{Path: d, Mounted: mounted})
 	}

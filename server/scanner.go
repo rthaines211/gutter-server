@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -127,12 +128,29 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		skipped = append(skipped, dir)
 	}
 
+	// walkedOn: the device each root was on when its walk began. A root that
+	// is elsewhere later in the scan went away meanwhile (even if it came
+	// back): what was listed under it proves nothing.
+	walkedOn := map[string]uint64{}
+	recheckRoots := func() {
+		for root, dev := range walkedOn {
+			if now, ok := deviceOf(root); !ok || now != dev {
+				skip(root, errRootMoved)
+				delete(walkedOn, root)
+			}
+		}
+	}
+
 	isRoot := map[string]bool{}
 	for _, r := range comicDirs {
 		isRoot[filepath.Clean(r)] = true
 	}
 
 	for _, root := range comicDirs {
+		if store.RootOffline(root) {
+			skip(root, errRootOffline) // never opened; its series are left alone
+			continue
+		}
 		if ss != nil {
 			ss.AddLog("INFO", "reading "+root)
 		}
@@ -153,6 +171,12 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 			}
 			return fmt.Errorf("scanner: root %s unreadable, aborting scan: %w", root, err)
 		}
+		dev, ok := checkRootDevice(st, root)
+		if !ok {
+			skip(root, errRootMoved)
+			continue
+		}
+		walkedOn[root] = dev
 		filepath.WalkDir(resolved, func(walked string, d fs.DirEntry, err error) error {
 			rel, _ := filepath.Rel(resolved, walked)
 			dir := filepath.Join(root, rel)
@@ -185,6 +209,8 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 			return nil
 		})
 	}
+
+	recheckRoots()
 
 	// Two folders in one parent can slugify to one series id: Mylar's folder_format strips
 	// colons, so new issues land in "Rook Exodus (2024)" beside the organized
@@ -246,6 +272,21 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		ss.SetTotal(len(entries))
 	}
 
+	keepOrphans := offlineRootUnseen(comicDirs, st)
+	// protected: a scan that couldn't read everything can't tell whether
+	// this series' files are gone, so its rows are neither changed nor pruned.
+	protected := func(s *store.Series) bool {
+		if !partial {
+			return false
+		}
+		if keepOrphans {
+			if _, ok := store.RootOf(s.FolderPath); !ok {
+				return true
+			}
+		}
+		return readsSkipped(st, s, skipped)
+	}
+
 	// Phase 2: process each series, skipping unchanged
 	var allIDs []string
 	var newCount int
@@ -266,7 +307,7 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		// skipped forever and never retried — its files never change again.
 		existing, err := st.GetSeries(seriesID)
 		isNew := err != nil // store.ErrNotFound means new series
-		if !isNew && partial && readsSkipped(st, existing, skipped) {
+		if !isNew && protected(existing) {
 			// Part of this series couldn't be read: re-pointing it at the
 			// readable twin or replacing its issues would CASCADE away the
 			// matches of the issues we couldn't see. Leave it as it is.
@@ -398,6 +439,7 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 	// Prune what's gone, but keep series under a folder we couldn't read:
 	// their files may still be there. An unreadable folder with no series in
 	// it (lost+found) doesn't stop pruning.
+	recheckRoots()
 	allSeries, listErr := st.ListSeries()
 	keepIDs := append([]string(nil), allIDs...)
 	allIDSet := make(map[string]bool, len(allIDs))
@@ -410,7 +452,7 @@ func ScanLibrary(comicDirs []string, st *store.Store, coverDir string, ss *admin
 		if allIDSet[s.ID] {
 			continue
 		}
-		if partial && readsSkipped(st, s, skipped) {
+		if protected(s) {
 			keepIDs = append(keepIDs, s.ID)
 			continue
 		}
@@ -482,6 +524,32 @@ func listComics(dir string) ([]string, error) {
 		}
 	}
 	return comics, nil
+}
+
+var errRootOffline = errors.New("folder is offline")
+
+// offlineRootUnseen reports whether a declared-offline root holds no stored
+// series. It may be a folder never scanned, or one whose path was spelled
+// differently when it was: then its rows look like a removed folder's. The
+// scan can't tell the two apart, so it keeps every series outside the roots
+// until that folder is back.
+func offlineRootUnseen(comicDirs []string, st *store.Store) bool {
+	seen := map[string]bool{}
+	all, err := st.ListSeries()
+	if err != nil {
+		return true
+	}
+	for _, s := range all {
+		if root, ok := store.RootOf(s.FolderPath); ok {
+			seen[root] = true
+		}
+	}
+	for _, root := range comicDirs {
+		if store.RootOffline(root) && !seen[filepath.Clean(root)] {
+			return true
+		}
+	}
+	return false
 }
 
 // readsSkipped reports whether series s keeps its folder, or any issue's

@@ -409,3 +409,18 @@ func TestApplyUsesRecordedFolderPathNotBasenameSearch(t *testing.T) {
 		t.Fatalf("rename did not land in the real (second-root) folder: %v", err)
 	}
 }
+
+// An offline folder's leftover mount point can still be there.
+func TestApplyRefusesWhileAFolderIsOffline(t *testing.T) {
+	root := t.TempDir()
+	store.SetOfflineRoots([]string{root})
+	t.Cleanup(func() { store.SetOfflineRoots(nil) })
+	st, err := store.NewStore(t.TempDir() + "/app.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := (&Organizer{St: st, Roots: []string{root}}).Apply(""); err == nil {
+		t.Error("expected Apply to refuse")
+	}
+}
