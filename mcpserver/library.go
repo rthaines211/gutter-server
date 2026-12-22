@@ -34,8 +34,9 @@ func (s *Snapshot) State(issueID string) string {
 // Library keeps a copy of the reading server's library and brings it up to
 // date, one sync at a time, whenever a caller asks.
 type Library struct {
-	c    *Client
-	wait time.Duration
+	c           *Client
+	wait        time.Duration
+	historyWait time.Duration
 
 	mu   sync.Mutex
 	base context.Context // the process's context: syncs run on it, not on a caller's
@@ -55,7 +56,7 @@ type flight struct {
 }
 
 func NewLibrary(c *Client) *Library {
-	return &Library{c: c, wait: 45 * time.Second, base: context.Background()}
+	return &Library{c: c, wait: 45 * time.Second, historyWait: 10 * time.Second, base: context.Background()}
 }
 
 // Start begins the first sync in the background, on ctx.
@@ -71,7 +72,7 @@ func (l *Library) begin() *flight {
 	if l.cur == nil {
 		f := &flight{done: make(chan struct{})}
 		l.cur = f
-		go l.run(f)
+		go l.run(f, l.base)
 	}
 	return l.cur
 }
@@ -94,8 +95,8 @@ func (l *Library) Snapshot(ctx context.Context) (*Snapshot, error) {
 	}
 }
 
-func (l *Library) run(f *flight) {
-	f.snap, f.err = l.fetch(l.base)
+func (l *Library) run(f *flight, ctx context.Context) {
+	f.snap, f.err = l.fetch(ctx)
 	l.mu.Lock()
 	l.cur = nil
 	l.mu.Unlock()
@@ -108,23 +109,32 @@ func (l *Library) fetch(ctx context.Context) (*Snapshot, error) {
 		return nil, err // the data and `since` stay as they were
 	}
 	// ponytail: copies every series per sync; fine for a home library.
+	// A change whose id isn't listed was deleted while the server built its answer.
+	seriesIDs := make(map[string]bool, len(resp.SeriesIDs))
 	series := make(map[string]server.SyncSeriesResponse, len(resp.SeriesIDs))
 	for _, id := range resp.SeriesIDs {
+		seriesIDs[id] = true
 		if v, ok := l.series[id]; ok {
 			series[id] = v
 		}
 	}
 	for _, v := range resp.Series {
-		series[v.ID] = v
+		if seriesIDs[v.ID] {
+			series[v.ID] = v
+		}
 	}
+	progressIDs := make(map[string]bool, len(resp.ProgressIDs))
 	progress := make(map[string]server.ReadingProgressResponse, len(resp.ProgressIDs))
 	for _, id := range resp.ProgressIDs {
+		progressIDs[id] = true
 		if v, ok := l.progress[id]; ok {
 			progress[id] = v
 		}
 	}
 	for _, v := range resp.Progress {
-		progress[v.ComicID] = v
+		if progressIDs[v.ComicID] {
+			progress[v.ComicID] = v
+		}
 	}
 	l.since, l.series, l.progress = resp.ServerTime, series, progress
 
@@ -139,7 +149,9 @@ func (l *Library) fetch(ctx context.Context) (*Snapshot, error) {
 		}
 		return a.ID < b.ID
 	})
-	if s.Sessions, err = l.c.History(ctx); err != nil {
+	hctx, cancel := context.WithTimeout(ctx, l.historyWait)
+	defer cancel()
+	if s.Sessions, err = l.c.History(hctx); err != nil {
 		s.Sessions, s.HistoryMissing = nil, true
 	}
 	return s, nil

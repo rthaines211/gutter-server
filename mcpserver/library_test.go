@@ -16,11 +16,12 @@ import (
 // fake is a reading server whose /sync answers come from syncFn
 // (n is the 1-based call number).
 type fake struct {
-	mu       sync.Mutex
-	sinces   []string
-	syncFn   func(n int, since string) (int, string)
-	histCode atomic.Int32
-	srv      *httptest.Server
+	mu        sync.Mutex
+	sinces    []string
+	syncFn    func(n int, since string) (int, string)
+	histCode  atomic.Int32
+	histStall bool // history never answers until the caller gives up
+	srv       *httptest.Server
 }
 
 func newFake(t *testing.T, syncFn func(n int, since string) (int, string)) *fake {
@@ -28,6 +29,10 @@ func newFake(t *testing.T, syncFn func(n int, since string) (int, string)) *fake
 	f.histCode.Store(200)
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/stats/history" {
+			if f.histStall {
+				<-r.Context().Done()
+				return
+			}
 			if c := f.histCode.Load(); c != 200 {
 				w.WriteHeader(int(c))
 				return
@@ -227,22 +232,67 @@ func TestFailedFirstSyncIsRetried(t *testing.T) {
 
 func TestFailedChangeFetchKeepsDataAndSince(t *testing.T) {
 	f := newFake(t, func(n int, since string) (int, string) {
-		if n == 2 {
+		switch n {
+		case 1:
+			return 200, body(1000, ser("s1", "A", "i1"), `"s1"`, prog("i1", 2, 5), `"i1"`)
+		case 2:
 			return 500, ""
 		}
-		return 200, body(1000*n, ser("s1", "A", "i1"), `"s1"`, "", "")
+		return 200, body(3000, "", `"s1"`, "", `"i1"`)
 	})
 	l := f.library()
 	first := snap(t, l)
 	if _, err := l.Snapshot(context.Background()); err == nil {
 		t.Fatal("want an error")
 	}
-	snap(t, l)
+	third := snap(t, l)
 	if got := f.calls(); !reflect.DeepEqual(got, []string{"0", "1000", "1000"}) {
 		t.Fatalf("calls %v", got)
 	}
-	if len(first.Series) != 1 {
+	if len(third.Series) != 1 || third.State("i1") != "in_progress" {
+		t.Fatalf("third lost data: %+v %s", third.Series, third.State("i1"))
+	}
+	if len(first.Series) != 1 || first.State("i1") != "in_progress" {
 		t.Fatal("first snapshot changed")
+	}
+}
+
+func TestSyncRunsOnStartContext(t *testing.T) {
+	release := make(chan struct{})
+	f := newFake(t, func(n int, since string) (int, string) {
+		<-release
+		return 200, body(1000, ser("s1", "A", "i1"), `"s1"`, "", "")
+	})
+	t.Cleanup(func() { close(release) }) // runs before the server closes
+	l := f.library()
+	ctx, cancel := context.WithCancel(context.Background())
+	l.Start(ctx)
+	cancel()
+	if _, err := l.Snapshot(context.Background()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestChangesNotListedAreSkipped(t *testing.T) {
+	f := newFake(t, func(n int, since string) (int, string) {
+		// s2 and i2 were deleted while the server built its answer
+		return 200, body(1, ser("s1", "A", "i1")+","+ser("s2", "B", "i2"), `"s1","s3"`, prog("i1", 5, 5)+","+prog("i2", 1, 5), `"i1"`)
+	})
+	s := snap(t, f.library())
+	if len(s.Series) != 1 || s.Series[0].ID != "s1" || len(s.Progress) != 1 || s.State("i2") != "unread" {
+		t.Fatalf("%+v %+v", s.Series, s.Progress)
+	}
+}
+
+func TestStalledHistoryStillGivesASnapshot(t *testing.T) {
+	f := newFake(t, func(n int, since string) (int, string) {
+		return 200, body(1, ser("s1", "A", "i1"), `"s1"`, "", "")
+	})
+	f.histStall = true
+	l := f.library()
+	l.historyWait = 20 * time.Millisecond
+	if s := snap(t, l); !s.HistoryMissing || len(s.Sessions) != 0 || len(s.Series) != 1 {
+		t.Fatalf("%+v", s)
 	}
 }
 
