@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"log"
 	"math"
 	"os"
@@ -103,7 +104,8 @@ func (t *tools) server() *mcp.Server {
 func (t *tools) snapshot(ctx context.Context) (*Snapshot, error) {
 	if t.cfg.Dir != "" {
 		if err := recordUse(t.cfg.Dir, t.now()); err != nil {
-			log.Printf("mcp: can't record the last use: %v", err)
+			// Only the cause: the error itself quotes the folder's path.
+			log.Printf("mcp: can't record the last use: %v", errors.Unwrap(err))
 		}
 	}
 	if err := t.cfg.check(); err != nil {
@@ -152,7 +154,7 @@ type seriesInfo struct {
 	IssueCount     int        `json:"issue_count" jsonschema:"issues the person owns"`
 	IssuesFinished int        `json:"issues_finished"`
 	LastRead       string     `json:"last_read,omitempty" jsonschema:"date"`
-	NextIssue      *issueInfo `json:"next_issue,omitempty" jsonschema:"the issue to read next in this series"`
+	NextIssue      *issueInfo `json:"next_issue,omitempty" jsonschema:"the issue to read next in this series; left out when nothing is left to read"`
 }
 
 type sessionInfo struct {
@@ -188,9 +190,9 @@ type overviewOut struct {
 	RecentlyFinishedTotal int           `json:"recently_finished_total"`
 	SetAside              []seriesInfo  `json:"set_aside,omitempty" jsonschema:"started, but not read for 90 days, newest first, at most 50"`
 	SetAsideTotal         int           `json:"set_aside_total"`
-	TopWriters            []nameCount   `json:"top_writers,omitempty"`
-	TopPublishers         []nameCount   `json:"top_publishers,omitempty"`
-	TopGenres             []nameCount   `json:"top_genres,omitempty"`
+	TopWriters            []nameCount   `json:"top_writers,omitempty" jsonschema:"at most 10"`
+	TopPublishers         []nameCount   `json:"top_publishers,omitempty" jsonschema:"at most 10"`
+	TopGenres             []nameCount   `json:"top_genres,omitempty" jsonschema:"at most 10"`
 	RecentSessions        []sessionInfo `json:"recent_sessions,omitempty" jsonschema:"the newest 10 reading sessions"`
 	HistoryMissing        bool          `json:"history_missing,omitempty" jsonschema:"true when the reading sessions couldn't be loaded"`
 }
@@ -395,32 +397,20 @@ func (t *tools) details(ctx context.Context, _ *mcp.CallToolRequest, in detailsI
 // comes next, not the issue numbers.
 func describe(snap *Snapshot, s *server.SyncSeriesResponse) (info seriesInfo, last time.Time) {
 	by := []string{s.Writer}
-	unread, first, next := 0, -1, -1 // first unfinished issue, and first since the last finished one
-	for i, iss := range s.Issues {
+	unread := 0
+	for _, iss := range s.Issues {
 		by = append(by, iss.Writer)
 		if at := parseTime(snap.Progress[iss.ID].UpdatedAt); at.After(last) {
 			last = at
 		}
-		state := snap.State(iss.ID)
-		if state == "finished" {
+		switch snap.State(iss.ID) {
+		case "finished":
 			info.IssuesFinished++
-			next = -1
-			continue
-		}
-		if state == "unread" {
+		case "unread":
 			unread++
 		}
-		if first < 0 {
-			first = i
-		}
-		if next < 0 {
-			next = i
-		}
 	}
-	if next < 0 {
-		next = first
-	}
-	if next >= 0 {
+	if next := nextIssue(snap, s.Issues); next >= 0 {
 		iss := describeIssue(snap, s.Issues[next])
 		info.NextIssue = &iss
 	}
@@ -437,6 +427,39 @@ func describe(snap *Snapshot, s *server.SyncSeriesResponse) (info seriesInfo, la
 		info.State = "in_progress"
 	}
 	return info, last
+}
+
+// nextIssue picks the first issue left to read after the last one read, else
+// the first left to read, else -1. Neighbours with the same number are copies
+// of one issue: reading one reads them all.
+func nextIssue(snap *Snapshot, issues []server.IssueResponse) int {
+	first, next := -1, -1
+	for i := 0; i < len(issues); {
+		end := i + 1
+		for end < len(issues) && issues[i].Number != "" && issues[end].Number == issues[i].Number {
+			end++
+		}
+		switch {
+		case slices.ContainsFunc(issues[i:end], snap.wasRead):
+			next = -1
+		case next < 0:
+			next = i
+			if first < 0 {
+				first = i
+			}
+		}
+		i = end
+	}
+	if next < 0 {
+		return first
+	}
+	return next
+}
+
+// wasRead reports whether an issue is finished or was left on its last page.
+func (s *Snapshot) wasRead(iss server.IssueResponse) bool {
+	p := s.Progress[iss.ID]
+	return s.State(iss.ID) == "finished" || p.TotalPages > 1 && p.CurrentPage == p.TotalPages-1
 }
 
 func describeIssue(snap *Snapshot, iss server.IssueResponse) issueInfo {
@@ -469,6 +492,7 @@ func issueName(file string) string {
 var comicVineID = regexp.MustCompile(`\s*\[\d+\]\s*$`)
 
 // names splits comma-separated lists into single names, each once.
+// It follows splitCreators and stripComicVineID in server/facets.go.
 func names(lists ...string) []string {
 	var out []string
 	for _, list := range lists {

@@ -2,10 +2,12 @@ package mcpserver
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -179,6 +181,8 @@ func TestOverviewGroups(t *testing.T) {
 	s.resp.Progress[len(s.resp.Progress)-1].UpdatedAt = ""
 	s.add("done", "Done", 2)
 	s.finish("done", 1, 2, daysAgo(5))
+	s.add("doneedge", "Done At The Edge", 1)
+	s.finish("doneedge", 1, 1, daysAgo(90))
 	s.add("doneold", "Done Long Ago", 1)
 	s.finish("doneold", 1, 1, daysAgo(91))
 	s.add("aside", "Aside", 2)
@@ -188,13 +192,13 @@ func TestOverviewGroups(t *testing.T) {
 
 	o := call[overviewOut](t, open(t, s.serve(t)), "reading_overview", nil)
 	wantIDs(t, "in progress", o.InProgress, "going", "edge", "undated")
-	wantIDs(t, "recently finished", o.RecentlyFinished, "done")
+	wantIDs(t, "recently finished", o.RecentlyFinished, "done", "doneedge")
 	wantIDs(t, "set aside", o.SetAside, "aside")
-	if o.InProgressTotal != 3 || o.RecentlyFinishedTotal != 1 || o.SetAsideTotal != 1 {
+	if o.InProgressTotal != 3 || o.RecentlyFinishedTotal != 2 || o.SetAsideTotal != 1 {
 		t.Errorf("full counts %d %d %d", o.InProgressTotal, o.RecentlyFinishedTotal, o.SetAsideTotal)
 	}
-	want := totals{Series: 8, SeriesFinished: 2, SeriesInProgress: 4, SeriesUnread: 2,
-		Issues: 16, IssuesFinished: 7, IssuesInProgress: 1, WithoutGenre: 8, WithoutDescription: 8}
+	want := totals{Series: 9, SeriesFinished: 3, SeriesInProgress: 4, SeriesUnread: 2,
+		Issues: 17, IssuesFinished: 8, IssuesInProgress: 1, WithoutGenre: 9, WithoutDescription: 9}
 	if o.Totals != want {
 		t.Errorf("totals %+v\nwant   %+v", o.Totals, want)
 	}
@@ -290,6 +294,69 @@ func TestNextIssueAfterLastFinished(t *testing.T) {
 		if d.NextIssue == nil || d.NextIssue.Name != want {
 			t.Errorf("%s: next %+v, want %s", id, d.NextIssue, want)
 		}
+	}
+}
+
+func TestNextIssueSkipsWhatWasRead(t *testing.T) {
+	const pages = 20
+	for _, c := range []struct {
+		name    string
+		numbers []string
+		at      map[int]int // issue's place, from 1, to its page; 20 is finished
+		want    string      // the next issue's name, "" for none
+		state   string
+	}{
+		{"copy after", []string{"1", "1", "2"}, map[int]int{1: pages}, "X 003", "in_progress"},
+		{"copy before", []string{"1", "1", "2"}, map[int]int{2: pages}, "X 003", "in_progress"},
+		{"copy before, only unread left", []string{"1", "1"}, map[int]int{2: pages}, "", "in_progress"},
+		{"three copies, first read", []string{"1", "1", "1", "2"}, map[int]int{1: pages}, "X 004", "in_progress"},
+		{"three copies, last read", []string{"1", "1", "1", "2"}, map[int]int{3: pages}, "X 004", "in_progress"},
+		{"open copy", []string{"1", "1", "2"}, map[int]int{1: pages, 2: 5}, "X 003", "in_progress"},
+		{"unread copies", []string{"1", "2", "2"}, map[int]int{1: pages}, "X 002", "in_progress"},
+		{"same number elsewhere", []string{"1", "2", "1"}, map[int]int{1: pages, 2: pages}, "X 003", "in_progress"},
+		{"no number", []string{"", "", ""}, map[int]int{1: pages}, "X 002", "in_progress"},
+		{"last page", []string{"1", "2"}, map[int]int{1: pages - 1}, "X 002", "in_progress"},
+		{"last page after a gap", []string{"1", "2", "3"}, map[int]int{2: pages - 1}, "X 003", "in_progress"},
+		{"copy of a last page", []string{"1", "1", "2"}, map[int]int{1: pages - 1}, "X 003", "in_progress"},
+		{"page before the last", []string{"1", "2"}, map[int]int{1: pages - 2}, "X 001", "in_progress"},
+		{"nothing left", []string{"1", "2"}, map[int]int{1: pages, 2: pages - 1}, "", "in_progress"},
+		{"all finished", []string{"1", "2"}, map[int]int{1: pages, 2: pages}, "", "finished"},
+	} {
+		var s shelf
+		x := s.add("x", "X", len(c.numbers))
+		for i, n := range c.numbers {
+			x.Issues[i].Number = n
+		}
+		for i, page := range c.at {
+			s.progress(fmt.Sprintf("x-%d", i), page, pages, daysAgo(1))
+		}
+		d := call[detailsOut](t, open(t, s.serve(t)), "series_details", map[string]any{"id": "x"})
+		got := ""
+		if d.NextIssue != nil {
+			got = d.NextIssue.Name
+		}
+		if got != c.want || d.State != c.state {
+			t.Errorf("%s: next %q, %s, want %q, %s", c.name, got, d.State, c.want, c.state)
+		}
+		for i, iss := range d.Issues { // each issue keeps its own state
+			want := "in_progress"
+			if page, ok := c.at[i+1]; !ok {
+				want = "unread"
+			} else if page == pages {
+				want = "finished"
+			}
+			if iss.State != want {
+				t.Errorf("%s: issue %d is %s, want %s", c.name, i+1, iss.State, want)
+			}
+		}
+	}
+
+	var s shelf // a one-page issue is on its last page as soon as it opens
+	s.add("one", "One", 2)
+	s.progress("one-1", 0, 1, daysAgo(1))
+	d := call[detailsOut](t, open(t, s.serve(t)), "series_details", map[string]any{"id": "one"})
+	if d.NextIssue == nil || d.NextIssue.Name != "One 001" {
+		t.Errorf("one page: next %+v", d.NextIssue)
 	}
 }
 
@@ -531,7 +598,9 @@ func TestRecordsLastUse(t *testing.T) {
 	s.add("a", "A", 1)
 	f := s.serve(t)
 	dir := t.TempDir()
+	file := filepath.Join(dir, "claude-last-used")
 	now := testNow
+	var before os.FileInfo
 	tl := &tools{cfg: Config{URL: f.srv.URL, Dir: dir}, lib: f.library(), now: func() time.Time { return now }}
 	cs := connect(t, tl.server())
 	for tool, args := range map[string]map[string]any{"reading_overview": nil, "find_series": nil, "series_details": {"id": "a"}} {
@@ -539,7 +608,16 @@ func TestRecordsLastUse(t *testing.T) {
 		if text, isErr := callRaw(t, cs, tool, args); isErr {
 			t.Fatal(text)
 		}
-		b, err := os.ReadFile(filepath.Join(dir, "claude-last-used"))
+		// Written aside and renamed, so a reader never sees half of it (R4).
+		after, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if before != nil && os.SameFile(before, after) {
+			t.Error("the file was written in place")
+		}
+		before = after
+		b, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -551,9 +629,24 @@ func TestRecordsLastUse(t *testing.T) {
 		t.Errorf("files left behind: %v", left)
 	}
 
+	refused := t.TempDir() // a call that can't be answered is a use too
+	tl = &tools{cfg: Config{Error: "keychain", Dir: refused}, lib: f.library(), now: func() time.Time { return testNow }}
+	if text, isErr := callRaw(t, connect(t, tl.server()), "find_series", nil); !isErr || text != msgKeychain {
+		t.Errorf("refused: %v %q", isErr, text)
+	}
+	if b, err := os.ReadFile(filepath.Join(refused, "claude-last-used")); err != nil || string(b) != testNow.Format(time.RFC3339) {
+		t.Errorf("refused call wrote %q, %v", b, err)
+	}
+
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
 	tl = &tools{cfg: Config{URL: f.srv.URL, Dir: filepath.Join(dir, "missing")}, lib: f.library(), now: time.Now}
 	if text, isErr := callRaw(t, connect(t, tl.server()), "find_series", nil); isErr {
 		t.Errorf("a failed write failed the tool: %s", text)
+	}
+	if got := logged.String(); !strings.Contains(got, "no such file") || strings.Contains(got, dir) || strings.Contains(got, "claude-last-used") {
+		t.Errorf("logged %q", got)
 	}
 }
 
