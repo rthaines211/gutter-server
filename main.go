@@ -9,8 +9,11 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/rthaines211/gutter-server/archive"
@@ -24,6 +27,7 @@ import (
 	"github.com/rthaines211/gutter-server/match"
 	"github.com/rthaines211/gutter-server/match/gcd"
 	"github.com/rthaines211/gutter-server/match/localcv"
+	"github.com/rthaines211/gutter-server/mcpserver"
 	"github.com/rthaines211/gutter-server/metron"
 	"github.com/rthaines211/gutter-server/notify"
 	"github.com/rthaines211/gutter-server/push"
@@ -45,7 +49,26 @@ func main() {
 	flag.Var(&bookmarks, "bookmark", "macOS: file with bookmark data for a comics folder (repeat for each folder)")
 	var offline stringList
 	flag.Var(&offline, "offline", "absolute `path` of a comics folder that is offline: its series are kept and it is never opened (repeat for each folder)")
+	mcpMode := flag.Bool("mcp", false, "answer an AI app over standard input and output, reading the server in LCS_READING_URL")
 	flag.Parse()
+
+	if *mcpMode {
+		// Before anything loads a config, opens a database or listens:
+		// standard output is the protocol, the log goes to standard error.
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		cfg := mcpserver.ConfigFromEnv()
+		err := mcpserver.Run(ctx, cfg)
+		stop()
+		if err != nil && !errors.Is(err, context.Canceled) {
+			msg := err.Error()
+			if cfg.Password != "" {
+				msg = strings.ReplaceAll(msg, cfg.Password, "***")
+			}
+			fmt.Fprintln(os.Stderr, "mcp:", msg)
+			os.Exit(1)
+		}
+		return
+	}
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
