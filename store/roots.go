@@ -55,3 +55,32 @@ func NestedSeries(folderPath string) bool {
 // NestedRefusal is the user-facing reason rename, template and organize
 // refuse a series that sits below an intermediate folder.
 const NestedRefusal = "This series is in a nested folder. Renaming and organizing nested series isn't supported yet."
+
+var offlineRoots = map[string]bool{} // guarded by rootsMu
+
+// SetOfflineRoots replaces the library roots the launching app declared
+// unreachable (-offline). They stay in the library roots, so ids and paths
+// still resolve, but nothing may open them: their mount point can be missing,
+// hung, or an empty leftover folder.
+func SetOfflineRoots(roots []string) {
+	m := make(map[string]bool, len(roots))
+	for _, r := range roots {
+		m[filepath.Clean(r)] = true
+	}
+	rootsMu.Lock()
+	offlineRoots = m
+	rootsMu.Unlock()
+}
+
+// RootOffline reports whether root was declared offline.
+func RootOffline(root string) bool {
+	rootsMu.RLock()
+	defer rootsMu.RUnlock()
+	return offlineRoots[filepath.Clean(root)]
+}
+
+// FolderOffline reports whether folderPath is in a root declared offline.
+func FolderOffline(folderPath string) bool {
+	root, ok := RootOf(folderPath)
+	return ok && RootOffline(root)
+}
