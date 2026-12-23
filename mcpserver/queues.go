@@ -134,19 +134,7 @@ func (t *tools) addToQueue(ctx context.Context, _ *mcp.CallToolRequest, in addIn
 	return nil, out, nil
 }
 
-// mayAddToQueue returns why Claude can't add to a queue now, or nil. LCS makes
-// and removes the file, so its switch works on a helper that is already running.
-func (t *tools) mayAddToQueue() error {
-	if err := t.cfg.check(); err != nil {
-		return err
-	}
-	if t.cfg.Dir != "" {
-		if _, err := os.Stat(t.switchFile()); err == nil {
-			return nil
-		}
-	}
-	return UserError(msgQueuesOff)
-}
+func (t *tools) mayAddToQueue() error { return t.allowed("allow-queues", msgQueuesOff) }
 
 func (t *tools) switchFile() string { return filepath.Join(t.cfg.Dir, "allow-queues") }
 

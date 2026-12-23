@@ -31,8 +31,10 @@ password) or `Bearer <GUTTER_API_KEY>`. Only `GET /healthz` is open.
 ### Reading helper for an AI app
 
 `gutter-server -mcp` answers an AI app such as Claude over standard input
-and output, reading your history from another LCS server. It only reads:
-it never changes your library or progress. It uses no config file or
+and output, reading your history from another LCS server. It changes two
+things, each only while its file is in the folder `LCS_CLAUDE_DIR`: it adds a
+series to a queue (`allow-queues`) and saves a match for a series
+(`allow-matches`). Without the files it only reads. It uses no config file or
 database and opens no port, and it ends when the app closes it. The LCS Mac
 app starts it and sets these itself; set them only to run it by hand.
 
@@ -40,6 +42,7 @@ app starts it and sets these itself; set them only to run it by hand.
 |---|---|
 | `LCS_READING_URL` | Address of the LCS server to read, such as `http://homelab:8080`. |
 | `LCS_READING_PASSWORD` | That server's password. |
+| `LCS_CLAUDE_DIR` | Folder it shares with the LCS Mac app. Without it nothing can be changed. |
 
 ## Config file keys
 

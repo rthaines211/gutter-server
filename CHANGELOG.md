@@ -6,9 +6,11 @@
 
 - **Let an AI app suggest what to read next.** `-mcp` starts LCS as a
   helper that answers an AI app (such as Claude) over standard input and
-  output, using your reading history from another LCS server. It only
-  reads: it never changes your library or your reading progress, and it
-  ends when the app closes it. It needs no config file, database or port.
+  output, using your reading history from another LCS server. It changes
+  only two things, each behind its own switch in the LCS Mac app: it can
+  add a series to a queue, and save a match for a series that needs one.
+  Saving a match rewrites the series' files if that server writes metadata
+  into files. It ends when the app closes it. It needs no config file, database or port.
   The LCS Mac app starts it and sets `LCS_READING_URL` (the server's
   address) and `LCS_READING_PASSWORD` itself; you only set them to run it by
   hand.
