@@ -43,8 +43,9 @@ const (
 	msgOtherGuess   = "The server has a different guess for this series, and changing a guess isn't possible here yet. Use Review in the app. Nothing was saved."
 	msgNoPick       = "This series can't be matched here. Use Review in the app. Nothing was saved."
 	msgNotFound     = "That match isn't in the results for those search words. Search again. Nothing was saved."
-	msgNoIssues     = "None of this series' issues are in that match. Nothing was saved."
+	msgNoIssues     = "The server couldn't fit this series' issues to that match, so it wasn't confirmed. Check Review in the app."
 	msgMatchRefused = "The server didn't accept the match. Nothing was saved."
+	msgNoDetails    = "The server saved a match, but the series' details don't fit the one you allowed. Check the series in the app."
 	msgMatchUnsure  = "Couldn't confirm it was saved. Check Review in the app before trying again."
 )
 

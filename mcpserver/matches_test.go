@@ -223,6 +223,7 @@ func TestSaveRefusals(t *testing.T) {
 		{with(saveA(), "match_id", "gcd:10"), msgOtherGuess},
 		{with(saveA(), "match_id", "comicvine:11"), msgOtherGuess},
 		{with(saveA(), "match_id", ""), msgOtherGuess},
+		{with(saveA(), "found_with", "ultimate finale"), "This match is the server's guess, so found_with should be: server's guess. Nothing was saved."},
 		{with(saveA(), "match", "Finale (1999)"), "That match is Ultimate Universe: Finale (2026), Marvel, 2 issues. Nothing was saved."},
 		{with(saveB(), "match_id", "comicvine:10"), msgNotFound},
 		{with(saveB(), "match_id", "10"), msgNotFound},
@@ -295,6 +296,26 @@ func TestSaveUnsure(t *testing.T) {
 			cs, on, _ := openMatches(t, f)
 			on(true)
 			wantNotSaved(t, cs, saveA(), msgMatchUnsure)
+		})
+	}
+}
+
+// Servers from before the pick was checked confirm a match that has none of the
+// issues, or another match than the one asked for.
+func TestSaveWithoutItsDetails(t *testing.T) {
+	for name, set := range map[string]func(*fake){
+		"no details":      func(f *fake) { f.noDetails = true },
+		"another match's": func(f *fake) { f.details = map[string]int{"b": 1999}; f.noDetails = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := waiting(t)
+			set(f)
+			cs, on, _ := openMatches(t, f)
+			on(true)
+			wantNotSaved(t, cs, saveB(), msgNoDetails)
+			if n := f.posts(); n != 1 {
+				t.Errorf("%d saves", n)
+			}
 		})
 	}
 }

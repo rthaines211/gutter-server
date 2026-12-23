@@ -22,6 +22,9 @@
 
 ### Fixed
 
+- Picking a match in Review saves that match or nothing. The server could
+  confirm another series than the one picked, or a Grand Comics Database
+  series that has none of the issues.
 - A scan no longer removes the series of a share that unmounted while the
   server was running and left an empty folder behind. A drive plugged back in
   is recognized by the series on it and scans as normal.

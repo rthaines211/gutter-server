@@ -36,6 +36,8 @@ type fake struct {
 	hits      map[string][]admin.VolumeHit // by search words
 	saved     []string                     // "<series id> <source> <volume id>"
 	onSave    http.HandlerFunc             // answers a save in place of storing it
+	details   map[string]int               // series id -> start year of the details a save wrote
+	noDetails bool                         // a save writes no details
 	srv       *httptest.Server
 }
 
@@ -71,6 +73,21 @@ func newFake(t *testing.T, syncFn func(n int, since string) (int, string)) *fake
 		n := len(f.sinces)
 		f.mu.Unlock()
 		code, b := f.syncFn(n, r.URL.Query().Get("since"))
+		f.mu.Lock()
+		if len(f.details) > 0 {
+			var out server.SyncResponse
+			if err := json.Unmarshal([]byte(b), &out); err != nil {
+				t.Error(err)
+			}
+			for i := range out.Series {
+				if year, ok := f.details[out.Series[i].ID]; ok {
+					out.Series[i].EnrichmentStatus, out.Series[i].StartYear = "confirmed", year
+				}
+			}
+			patched, _ := json.Marshal(out)
+			b = string(patched)
+		}
+		f.mu.Unlock()
 		w.WriteHeader(code)
 		w.Write([]byte(b))
 	}))
@@ -128,6 +145,12 @@ func (f *fake) serveReview(w http.ResponseWriter, r *http.Request) {
 		}
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/review/"), "/volume")
 		f.saved = append(f.saved, id+" "+in.Source+" "+in.VolumeID)
+		if !f.noDetails {
+			if f.details == nil {
+				f.details = map[string]int{}
+			}
+			f.details[id] = map[string]int{"a": 2026, "b": 2024}[id]
+		}
 		f.review = slices.DeleteFunc(f.review, func(it admin.ReviewItem) bool { return it.SeriesID == id })
 		w.WriteHeader(http.StatusNoContent)
 	case r.URL.Path == "/review/search":

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -168,7 +169,29 @@ func (t *tools) saveMatch(ctx context.Context, _ *mcp.CallToolRequest, in saveIn
 	if it, err := t.waitingItem(ctx, in.SeriesID); err != nil || it != nil {
 		return fail(UserError(msgMatchUnsure))
 	}
+	if ok, err := t.hasDetails(ctx, in.SeriesID, m); err != nil {
+		return fail(UserError(msgMatchUnsure))
+	} else if !ok {
+		return fail(UserError(msgNoDetails))
+	}
 	return nil, saveOut{Series: label, Match: m.Match}, nil
+}
+
+// hasDetails says whether the series now carries the match's details. An older
+// server also confirms a match that has none of the issues, or another match.
+// ponytail: only the year tells two matches apart in /sync.
+func (t *tools) hasDetails(ctx context.Context, seriesID string, m matchInfo) (bool, error) {
+	all, err := t.lib.c.Sync(ctx, 0) // the whole library: a delta can miss a change made this second
+	if err != nil {
+		return false, err
+	}
+	for _, s := range all.Series {
+		if s.ID == seriesID {
+			year, err := strconv.Atoi(m.Year)
+			return s.EnrichmentStatus == "confirmed" && (err != nil || s.StartYear == year), nil
+		}
+	}
+	return false, nil
 }
 
 // waitingItem is the series' place on the waiting list, or nil.
@@ -191,6 +214,9 @@ func (t *tools) pickMatch(ctx context.Context, it *admin.ReviewItem, in saveIn) 
 	if g := guessOf(*it); g != nil {
 		if g.ID != in.MatchID {
 			return matchInfo{}, UserError(msgOtherGuess)
+		}
+		if !sameName(in.FoundWith, "server's guess") {
+			return matchInfo{}, UserError("This match is the server's guess, so found_with should be: server's guess. Nothing was saved.")
 		}
 		return *g, nil
 	}
