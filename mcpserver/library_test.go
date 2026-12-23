@@ -28,6 +28,7 @@ type fake struct {
 	histStall bool // history never answers until the caller gives up
 	hist      string
 	queues    []server.QueueResponse
+	putDelay  time.Duration    // before a PUT is stored
 	onPut     http.HandlerFunc // answers a PUT in place of storing the queue
 	srv       *httptest.Server
 }
@@ -72,6 +73,9 @@ func (f *fake) serveQueues(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut && f.onPut != nil {
 		f.onPut(w, r)
 		return
+	}
+	if r.Method == http.MethodPut {
+		time.Sleep(f.putDelay)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()

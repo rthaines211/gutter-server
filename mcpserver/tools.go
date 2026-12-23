@@ -12,7 +12,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -80,8 +79,6 @@ type tools struct {
 	cfg Config
 	lib *Library
 	now func() time.Time
-
-	queueMu sync.Mutex // one change to a queue at a time
 }
 
 func (t *tools) server() *mcp.Server {
@@ -109,7 +106,7 @@ func (t *tools) server() *mcp.Server {
 	}, t.queues)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "add_to_queue",
-		Description: "Adds one series the person owns to the end of one of their queues. It changes their library, so first say which series and which queue, and call it only when they asked for it. One series per call. Give series_name exactly as reading_queues or the other tools show it, with the year in brackets when there is one: Batman (2016). Queues hold whole series, not issues. Without a queue name it uses \"From Claude\".",
+		Description: "Adds one series the person owns to the end of one of their queues. It changes their library, so first say which series and which queue, and call it only when they asked for it. One series per call. Give series_name exactly as reading_queues or the other tools show it, with the year in brackets when there is one: Batman (2016). Queues hold whole series, not issues. Unless they name a queue, use \"From Claude\".",
 		// Not read-only, so Claude asks the person before each call.
 		Annotations: &mcp.ToolAnnotations{Title: "Add to queue", IdempotentHint: true, OpenWorldHint: new(bool)},
 	}, t.addToQueue)

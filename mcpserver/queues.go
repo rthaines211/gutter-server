@@ -9,14 +9,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/rthaines211/gutter-server/server"
 )
 
-// claudeQueue is where a series goes when no queue is named, and the only
-// queue the tool makes.
+// claudeQueue is the only queue the tool makes.
 const claudeQueue = "From Claude"
 
 type queueSeries struct {
@@ -60,7 +60,7 @@ func (t *tools) queues(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) 
 type addIn struct {
 	SeriesID   string `json:"series_id" jsonschema:"a series id from another tool's answer"`
 	SeriesName string `json:"series_name" jsonschema:"the series' name, with its year in brackets when there is one: Batman (2016)"`
-	Queue      string `json:"queue,omitempty" jsonschema:"one of the person's queues; From Claude when left out"`
+	Queue      string `json:"queue" jsonschema:"one of the person's queues, or From Claude"`
 }
 
 type addOut struct {
@@ -89,9 +89,16 @@ func (t *tools) addToQueue(ctx context.Context, _ *mcp.CallToolRequest, in addIn
 		return nil, out, UserError("That id is " + label + ". Nothing was added.")
 	}
 
-	// The server replaces whole queues: two adds at once would lose one.
-	t.queueMu.Lock()
-	defer t.queueMu.Unlock()
+	// The server replaces whole queues: two adds at once would lose one. Claude
+	// runs two copies of this program, so the lock is on the switch's file.
+	lock, err := os.Open(t.switchFile())
+	if err != nil {
+		return nil, out, UserError(msgQueuesOff)
+	}
+	defer lock.Close() // also unlocks
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return nil, out, UserError(msgRefused)
+	}
 	queues, err := t.lib.c.Queues(ctx)
 	if err != nil {
 		return nil, out, err
@@ -134,17 +141,19 @@ func (t *tools) mayAddToQueue() error {
 		return err
 	}
 	if t.cfg.Dir != "" {
-		if _, err := os.Stat(filepath.Join(t.cfg.Dir, "allow-queues")); err == nil {
+		if _, err := os.Stat(t.switchFile()); err == nil {
 			return nil
 		}
 	}
 	return UserError(msgQueuesOff)
 }
 
+func (t *tools) switchFile() string { return filepath.Join(t.cfg.Dir, "allow-queues") }
+
 // pickQueue finds the queue with that name, or makes up a new "From Claude".
 func pickQueue(queues []server.QueueResponse, name string) (server.QueueResponse, error) {
 	if name = strings.TrimSpace(name); name == "" {
-		name = claudeQueue
+		return server.QueueResponse{}, UserError(`Say which queue. "From Claude" is the usual one. Nothing was added.`)
 	}
 	var found []server.QueueResponse
 	var all []string

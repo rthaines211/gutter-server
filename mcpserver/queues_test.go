@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -79,13 +80,13 @@ func TestReadingQueues(t *testing.T) {
 func TestAddNeedsTheSwitch(t *testing.T) {
 	f := abc(t)
 	noDir := connect(t, NewServer(Config{URL: f.srv.URL, Password: pw}, f.library()))
-	wantRefused(t, noDir, addArgs("a", "A", ""), msgQueuesOff)
+	wantRefused(t, noDir, addArgs("a", "A", "From Claude"), msgQueuesOff)
 	cs, on := openQueues(t, f)
-	wantRefused(t, cs, addArgs("a", "A", ""), msgQueuesOff)
+	wantRefused(t, cs, addArgs("a", "A", "From Claude"), msgQueuesOff)
 	on(true)
-	call[addOut](t, cs, "add_to_queue", addArgs("a", "A", ""))
+	call[addOut](t, cs, "add_to_queue", addArgs("a", "A", "From Claude"))
 	on(false)
-	wantRefused(t, cs, addArgs("b", "B", ""), msgQueuesOff)
+	wantRefused(t, cs, addArgs("b", "B", "From Claude"), msgQueuesOff)
 	if n := f.puts(); n != 1 {
 		t.Errorf("%d writes", n)
 	}
@@ -113,7 +114,7 @@ func TestAddMakesFromClaude(t *testing.T) {
 	f.queues = []server.QueueResponse{{ID: "q1", Name: "One"}, {ID: "q2", Name: "Two", Position: 5}}
 	cs, on := openQueues(t, f)
 	on(true)
-	call[addOut](t, cs, "add_to_queue", addArgs("a", "A", ""))
+	call[addOut](t, cs, "add_to_queue", addArgs("a", "A", "From Claude"))
 	call[addOut](t, cs, "add_to_queue", addArgs("b", "B", "from claude"))
 	if len(f.queues) != 3 {
 		t.Fatalf("queues %+v", f.queues)
@@ -128,9 +129,9 @@ func TestAddAfterRename(t *testing.T) {
 	f := abc(t)
 	cs, on := openQueues(t, f)
 	on(true)
-	call[addOut](t, cs, "add_to_queue", addArgs("a", "A", ""))
+	call[addOut](t, cs, "add_to_queue", addArgs("a", "A", "From Claude"))
 	f.queues[0].Name = "Weekend"
-	call[addOut](t, cs, "add_to_queue", addArgs("b", "B", ""))
+	call[addOut](t, cs, "add_to_queue", addArgs("b", "B", "From Claude"))
 	if len(f.queues) != 2 || f.queues[0].Name != "Weekend" || !reflect.DeepEqual(f.queues[0].SeriesIDs, []string{"a"}) ||
 		f.queues[1].Name != "From Claude" || !reflect.DeepEqual(f.queues[1].SeriesIDs, []string{"b"}) {
 		t.Errorf("queues %+v", f.queues)
@@ -146,22 +147,22 @@ func TestAddChecksTheName(t *testing.T) {
 	cs, on := openQueues(t, f)
 	on(true)
 	for _, name := range []string{"Batman", "Batman (1940)", "Saga", ""} {
-		wantRefused(t, cs, addArgs("b16", name, ""), "That id is Batman (2016). Nothing was added.")
+		wantRefused(t, cs, addArgs("b16", name, "From Claude"), "That id is Batman (2016). Nothing was added.")
 	}
 	if n := f.puts(); n != 0 {
 		t.Errorf("%d writes", n)
 	}
-	if got := call[addOut](t, cs, "add_to_queue", addArgs("b16", "batman (2016) ", "")); got.Series != "Batman (2016)" {
+	if got := call[addOut](t, cs, "add_to_queue", addArgs("b16", "batman (2016) ", "From Claude")); got.Series != "Batman (2016)" {
 		t.Errorf("answer %+v", got)
 	}
-	call[addOut](t, cs, "add_to_queue", addArgs("x", "X-Men (1991)", ""))
+	call[addOut](t, cs, "add_to_queue", addArgs("x", "X-Men (1991)", "From Claude"))
 }
 
 func TestAddRefusals(t *testing.T) {
 	f := abc(t)
 	cs, on := openQueues(t, f)
 	on(true)
-	wantRefused(t, cs, addArgs("nope", "Nope", ""), "No series with that id. Use an id from find_series.")
+	wantRefused(t, cs, addArgs("nope", "Nope", "From Claude"), "No series with that id. Use an id from find_series.")
 	wantRefused(t, cs, addArgs("a", "A", "Weekend"), `No queue named "Weekend". You have no queues. Nothing was added.`)
 	f.queues = []server.QueueResponse{{ID: "1", Name: "One"}, {ID: "2", Name: "Two"}, {ID: "3", Name: "two"}}
 	wantRefused(t, cs, addArgs("a", "A", "Weekend"), `No queue named "Weekend". Your queues: One, Two, two. Nothing was added.`)
@@ -175,8 +176,8 @@ func TestAddTwice(t *testing.T) {
 	f := abc(t)
 	cs, on := openQueues(t, f)
 	on(true)
-	call[addOut](t, cs, "add_to_queue", addArgs("a", "A", ""))
-	got := call[addOut](t, cs, "add_to_queue", addArgs("a", "A", ""))
+	call[addOut](t, cs, "add_to_queue", addArgs("a", "A", "From Claude"))
+	got := call[addOut](t, cs, "add_to_queue", addArgs("a", "A", "From Claude"))
 	if got != (addOut{Series: "A", Queue: "From Claude", AlreadyThere: true, Position: 1}) || f.puts() != 1 {
 		t.Errorf("answer %+v, %d writes", got, f.puts())
 	}
@@ -189,7 +190,7 @@ func TestAddAtOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, id := range []string{"a", "b", "c", "d", "e"} {
 		wg.Go(func() {
-			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "add_to_queue", Arguments: addArgs(id, id, "")})
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "add_to_queue", Arguments: addArgs(id, id, "From Claude")})
 			if err != nil || res.IsError {
 				t.Errorf("%s: %+v %v", id, res, err)
 			}
@@ -198,6 +199,43 @@ func TestAddAtOnce(t *testing.T) {
 	wg.Wait()
 	if len(f.queues) != 1 || len(f.queues[0].SeriesIDs) != 5 {
 		t.Errorf("queues %+v", f.queues)
+	}
+}
+
+// Claude runs two copies of this program, and each has its own lock in memory.
+func TestAddAtOnceFromTwoCopies(t *testing.T) {
+	for range 3 {
+		f := abc(t)
+		f.putDelay = 50 * time.Millisecond // so both would read the queue before either writes
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "allow-queues"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		for _, id := range []string{"a", "b"} {
+			cs := connect(t, NewServer(Config{URL: f.srv.URL, Password: pw, Dir: dir}, f.library()))
+			wg.Go(func() { callRaw(t, cs, "add_to_queue", addArgs(id, id, "From Claude")) })
+		}
+		wg.Wait()
+		if len(f.queues) != 1 || len(f.queues[0].SeriesIDs) != 2 {
+			t.Fatalf("queues %+v", f.queues)
+		}
+	}
+}
+
+// The prompt shows what Claude sends, so the queue has to be in it.
+func TestAddNeedsAQueueName(t *testing.T) {
+	f := abc(t)
+	cs, on := openQueues(t, f)
+	on(true)
+	wantRefused(t, cs, addArgs("a", "A", " "), `Say which queue. "From Claude" is the usual one. Nothing was added.`)
+	args := addArgs("a", "A", "")
+	delete(args, "queue")
+	if text, isErr := callRaw(t, cs, "add_to_queue", args); !isErr || !strings.Contains(text, "queue") {
+		t.Errorf("no queue: %v %q", isErr, text)
+	}
+	if n := f.puts(); n != 0 {
+		t.Errorf("%d writes", n)
 	}
 }
 
@@ -215,7 +253,7 @@ func TestSwitchOffDuringSync(t *testing.T) {
 		on(false)
 		close(release)
 	}()
-	wantRefused(t, cs, addArgs("a", "A", ""), msgQueuesOff)
+	wantRefused(t, cs, addArgs("a", "A", "From Claude"), msgQueuesOff)
 	if n := f.puts(); n != 0 {
 		t.Errorf("%d writes", n)
 	}
@@ -226,10 +264,10 @@ func TestAddUnsure(t *testing.T) {
 	f.onPut = func(http.ResponseWriter, *http.Request) {} // says OK, keeps nothing
 	cs, on := openQueues(t, f)
 	on(true)
-	wantRefused(t, cs, addArgs("a", "A", ""), msgUnsure)
+	wantRefused(t, cs, addArgs("a", "A", "From Claude"), msgUnsure)
 	// The write worked, but reading it back doesn't.
 	f.onPut = func(http.ResponseWriter, *http.Request) { f.srv.Listener.Close() }
-	if text, isErr := callRaw(t, cs, "add_to_queue", addArgs("a", "A", "")); !isErr || text != msgUnsure {
+	if text, isErr := callRaw(t, cs, "add_to_queue", addArgs("a", "A", "From Claude")); !isErr || text != msgUnsure {
 		t.Errorf("%v %q", isErr, text)
 	}
 }
