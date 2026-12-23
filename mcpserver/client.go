@@ -30,6 +30,7 @@ const (
 	msgChanged     = "Your reading server changed in LCS. Quit Claude and open it again."
 	msgPassword    = "The reading server refused the password. Update it in LCS Settings."
 	msgNotComics   = "{url} answered, but it isn't a comic server."
+	msgNoSeries    = "No series with that id. Use an id from find_series."
 	msgQueuesOff   = `Turn on "Let Claude add to your queues" in LCS Settings, under Claude. Nothing was added.`
 	msgNoQueues    = "This server is too old for queues. Nothing was added."
 	msgRefused     = "The server didn't accept the change. Nothing was added."
