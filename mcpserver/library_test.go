@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rthaines211/gutter-server/server"
+	"github.com/rthaines211/gutter-server/server/admin"
 )
 
 // fake is a reading server whose /sync answers come from syncFn
@@ -30,6 +32,12 @@ type fake struct {
 	queues    []server.QueueResponse
 	putDelay  time.Duration    // before a PUT is stored
 	onPut     http.HandlerFunc // answers a PUT in place of storing the queue
+	review    []admin.ReviewItem
+	hits      map[string][]admin.VolumeHit // by search words
+	saved     []string                     // "<series id> <source> <volume id>"
+	onSave    http.HandlerFunc             // answers a save in place of storing it
+	details   map[string]int               // series id -> start year of the details a save wrote
+	noDetails bool                         // a save writes no details
 	srv       *httptest.Server
 }
 
@@ -56,11 +64,30 @@ func newFake(t *testing.T, syncFn func(n int, since string) (int, string)) *fake
 			f.serveQueues(w, r)
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/review") {
+			f.serveReview(w, r)
+			return
+		}
 		f.mu.Lock()
 		f.sinces = append(f.sinces, r.URL.Query().Get("since"))
 		n := len(f.sinces)
 		f.mu.Unlock()
 		code, b := f.syncFn(n, r.URL.Query().Get("since"))
+		f.mu.Lock()
+		if len(f.details) > 0 {
+			var out server.SyncResponse
+			if err := json.Unmarshal([]byte(b), &out); err != nil {
+				t.Error(err)
+			}
+			for i := range out.Series {
+				if year, ok := f.details[out.Series[i].ID]; ok {
+					out.Series[i].EnrichmentStatus, out.Series[i].StartYear = "confirmed", year
+				}
+			}
+			patched, _ := json.Marshal(out)
+			b = string(patched)
+		}
+		f.mu.Unlock()
 		w.WriteHeader(code)
 		w.Write([]byte(b))
 	}))
@@ -96,6 +123,41 @@ func (f *fake) serveQueues(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	f.queues = append(f.queues, q)
+}
+
+// serveReview takes a series off the waiting list on a save, as the real server does.
+func (f *fake) serveReview(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && f.onSave != nil {
+		f.onSave(w, r)
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case r.Method == http.MethodPost:
+		var in struct {
+			Source   string `json:"source"`
+			VolumeID string `json:"volume_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/review/"), "/volume")
+		f.saved = append(f.saved, id+" "+in.Source+" "+in.VolumeID)
+		if !f.noDetails {
+			if f.details == nil {
+				f.details = map[string]int{}
+			}
+			f.details[id] = map[string]int{"a": 2026, "b": 2024}[id]
+		}
+		f.review = slices.DeleteFunc(f.review, func(it admin.ReviewItem) bool { return it.SeriesID == id })
+		w.WriteHeader(http.StatusNoContent)
+	case r.URL.Path == "/review/search":
+		json.NewEncoder(w).Encode(append([]admin.VolumeHit{}, f.hits[r.URL.Query().Get("q")]...))
+	default:
+		json.NewEncoder(w).Encode(map[string]any{"count": len(f.review), "items": append([]admin.ReviewItem{}, f.review...)})
+	}
 }
 
 func (f *fake) calls() []string {

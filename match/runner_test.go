@@ -1314,6 +1314,15 @@ func TestMetronSeriesFallbackMatchesUnhashedSeries(t *testing.T) {
 	if len(ims) != 1 || ims[0].Source != store.SourceMetron || ims[0].UpstreamID != "8001" {
 		t.Errorf("issue not metron-bound: %+v", ims)
 	}
+
+	// A person's pick that has none of the numbers must not turn into the
+	// series Metron finds by name.
+	if err := r.Rematch(context.Background(), "newbook", store.SourceComicVine, "51234"); err != nil {
+		t.Fatal(err)
+	}
+	if sm, _ = st.GetSeriesMatch("newbook"); sm.VolumeID != "" {
+		t.Errorf("picked 51234, got %q", sm.VolumeID)
+	}
 }
 
 // A Metron series without a cv_id cannot feed the CV-keyed tables — the

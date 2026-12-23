@@ -498,8 +498,9 @@ func (r *Runner) matchSeries(ctx context.Context, s store.Series, forcedSource, 
 
 	// Metron fallback: a folder with zero volume votes is invisible to every
 	// CV pass (nothing hashed, so nothing pins a volume). Let Metron's name
-	// search place it — accepted only with a ComicVine cross-reference id.
-	if pv, _ := majorityVolume(volumeVotes); pv == "" && len(unmatched) > 0 && !forcedGCD {
+	// search place it — accepted only with a ComicVine cross-reference id. Never
+	// after a human's pick: the search could answer it with another volume.
+	if pv, _ := majorityVolume(volumeVotes); pv == "" && len(unmatched) > 0 && forced == "" {
 		if states, cvid := r.metronSeriesFallback(ctx, folder, unmatched); cvid != "" {
 			total := 0
 			for st, n := range states {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rthaines211/gutter-server/server"
+	"github.com/rthaines211/gutter-server/server/admin"
 )
 
 // UserError is a message meant to be shown to the user as is.
@@ -35,10 +36,21 @@ const (
 	msgNoQueues    = "This server is too old for queues. Nothing was added."
 	msgRefused     = "The server didn't accept the change. Nothing was added."
 	msgUnsure      = "Couldn't confirm it was added. Check your queues before trying again."
+
+	msgMatchesOff   = `Turn on "Let Claude save matches" in LCS Settings, under Claude. Nothing was saved.`
+	msgNoMatching   = "This server can't match comics. Nothing was saved."
+	msgNotWaiting   = "That series isn't waiting for a match. It's already matched or set aside. Nothing was saved."
+	msgOtherGuess   = "The server has a different guess for this series, and changing a guess isn't possible here yet. Use Review in the app. Nothing was saved."
+	msgNoPick       = "This series can't be matched here. Use Review in the app. Nothing was saved."
+	msgNotFound     = "That match isn't in the results for those search words. Search again. Nothing was saved."
+	msgNoIssues     = "The server couldn't fit this series' issues to that match, so it wasn't confirmed. Check Review in the app."
+	msgMatchRefused = "The server didn't accept the match. Nothing was saved."
+	msgNoDetails    = "The server saved a match, but the series' details don't fit the one you allowed. Check the series in the app."
+	msgMatchUnsure  = "Couldn't confirm it was saved. Check Review in the app before trying again."
 )
 
-// Client talks to a reading server. PutQueue is its only call that changes
-// anything; every other one is a GET.
+// Client talks to a reading server. PutQueue and SaveMatch are its only calls
+// that change anything; every other one is a GET.
 type Client struct {
 	baseURL, password string
 	http              *http.Client
@@ -108,6 +120,65 @@ func (c *Client) PutQueue(ctx context.Context, q server.QueueResponse) error {
 	return UserError(msgRefused)
 }
 
+// Review lists the series that wait for a match, with the server's guesses.
+func (c *Client) Review(ctx context.Context) ([]admin.ReviewItem, error) {
+	var out struct {
+		Items []admin.ReviewItem `json:"items"`
+	}
+	err := c.get(ctx, "/review", &out)
+	return out.Items, err
+}
+
+// SearchMatches gives up to 25 results from each comic database.
+func (c *Client) SearchMatches(ctx context.Context, words string) ([]admin.VolumeHit, error) {
+	var out []admin.VolumeHit
+	err := c.get(ctx, "/review/search?q="+url.QueryEscape(words), &out)
+	return out, err
+}
+
+// SaveMatch binds a series to exactly this match. The server then writes the
+// details into the series' files, if it is set up to.
+func (c *Client) SaveMatch(ctx context.Context, seriesID, source, volumeID string) error {
+	body, err := json.Marshal(struct {
+		Source   string `json:"source"`
+		VolumeID string `json:"volume_id"`
+	}{source, volumeID})
+	if err != nil {
+		return UserError(msgMatchRefused)
+	}
+	req, err := c.request(ctx, http.MethodPost, "/review/"+url.PathEscape(seriesID)+"/volume", bytes.NewReader(body))
+	if err != nil {
+		return c.msg(msgNotComics)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return UserError(msgMatchUnsure) // it may have arrived
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNoContent:
+		return nil
+	case resp.StatusCode == http.StatusUnauthorized:
+		return c.msg(msgPassword)
+	case resp.StatusCode == http.StatusNotFound, resp.StatusCode == http.StatusConflict:
+		return UserError(msgNotWaiting)
+	case resp.StatusCode == http.StatusPreconditionFailed:
+		return UserError(msgNoMatching)
+	case resp.StatusCode >= 500: // it may have saved the match before it failed
+		return UserError(msgMatchUnsure)
+	case resp.StatusCode == http.StatusBadRequest:
+		var e struct {
+			Error string `json:"error"`
+		}
+		json.NewDecoder(resp.Body).Decode(&e)
+		if strings.Contains(e.Error, admin.ErrNoVolume.Error()) {
+			return UserError(msgNoIssues)
+		}
+	}
+	return UserError(msgMatchRefused)
+}
+
 // msg fills in the address. An address with a login, query or fragment in it
 // is not echoed, so a password typed there never reaches a message.
 func (c *Client) msg(m string) UserError {
@@ -150,6 +221,9 @@ func (c *Client) get(ctx context.Context, pathAndQuery string, out any) error {
 		return c.msg(msgUnreachable)
 	case resp.StatusCode == http.StatusNotFound && pathAndQuery == "/queues":
 		return UserError(msgNoQueues)
+	case strings.HasPrefix(pathAndQuery, "/review") &&
+		(resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusPreconditionFailed):
+		return UserError(msgNoMatching)
 	case resp.StatusCode != http.StatusOK:
 		return c.msg(msgNotComics)
 	}

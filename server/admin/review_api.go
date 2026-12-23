@@ -3,6 +3,7 @@ package admin
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -206,11 +207,33 @@ func (a *Admin) apiReviewVolume(w http.ResponseWriter, r *http.Request) {
 		apiFail(w, err)
 		return
 	}
+	if err := a.pickTook(id, body.Source, body.VolumeID); err != nil {
+		apiFail(w, err)
+		return
+	}
 	if err := a.confirm(id); err != nil {
 		apiFail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// pickTook is ErrNoVolume unless the series is now matched to the picked
+// volume with at least one issue: the files' hashes can outvote a pick, and a
+// GCD pick is recorded even when none of its issues fit.
+func (a *Admin) pickTook(id, source, vol string) error {
+	m, err := a.Store.GetSeriesMatch(id)
+	if err != nil {
+		return err
+	}
+	ims, err := a.Store.ListIssueMatchesForSeries(id)
+	if err != nil {
+		return err
+	}
+	if m.Source != source || m.VolumeID != vol || len(ims) == 0 {
+		return fmt.Errorf("cannot match %s to %s %s: %w", id, source, vol, ErrNoVolume)
+	}
+	return nil
 }
 
 func (a *Admin) apiReviewDontMatch(w http.ResponseWriter, r *http.Request) {

@@ -1,16 +1,20 @@
 package admin
 
 import (
+	"archive/zip"
 	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rthaines211/gutter-server/config"
 	"github.com/rthaines211/gutter-server/match"
+	"github.com/rthaines211/gutter-server/match/gcd/gcdtest"
 	"github.com/rthaines211/gutter-server/match/localcv"
 	"github.com/rthaines211/gutter-server/store"
 )
@@ -44,6 +48,7 @@ func reviewCV(t *testing.T) *localcv.DB {
 	INSERT INTO cv_issue(id, volume_id, name, issue_number, cover_date, image_url, description, person_credits, character_credits)
 		VALUES (317966, 49019, 'Chapter One', '1', '2012-03-14', '` + sagaOriginal + `', 'd', '[]', '[]'),
 		       (317967, 49019, 'Chapter Two', '2', '2012-04-11', 'https://x/uploads/original/1/saga2.jpg', 'd', '[]', '[]');
+	INSERT INTO comic_files(id, first_page_md5, cvid) VALUES (1, 'edd8fa01ee74b0ffa39b41f083ef695a', 317966); -- "hashed page"
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -198,6 +203,51 @@ func TestReviewPinVolumeConfirms(t *testing.T) {
 	m, _ := e.st.GetSeriesMatch(id)
 	if m.State != store.MatchStateConfirmed || m.VolumeID != "49019" {
 		t.Errorf("match = state %s volume %q", m.State, m.VolumeID)
+	}
+}
+
+// A pick that didn't take isn't confirmed: neither one that has none of the
+// issues, nor one the files' own hashes outvoted.
+func TestReviewPinVolumeRefusesWhatDidNotBind(t *testing.T) {
+	e := newReviewEnv(t)
+	e.a.Match.SetGCD(gcdtest.Open(t, `
+	INSERT INTO gcd_publisher(id, name) VALUES (54, 'DC');
+	INSERT INTO gcd_series(id, name, year_began, publisher_id, country_id, language_id, issue_count)
+		VALUES (226636, 'Elsewhere', 2025, 54, 225, 25, 3);
+	INSERT INTO gcd_issue(id, series_id, number, key_date) VALUES (2762266, 226636, '9', '2025-08-05');`))
+	empty, _ := e.seed(t, "Mystery", store.MatchStateNoMatch, "", "")
+	hashed, _ := e.seed(t, "Saga", store.MatchStateNoMatch, "", "")
+	s, err := e.st.GetSeries(hashed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(s.FolderPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(s.FolderPath, "Saga 001.cbz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := zip.NewWriter(f)
+	page, _ := z.Create("1.jpg")
+	page.Write([]byte("hashed page"))
+	z.Close()
+	f.Close()
+
+	for id, body := range map[string]string{
+		empty:  `{"source":"gcd","volume_id":"226636"}`,
+		hashed: `{"source":"comicvine","volume_id":"5"}`,
+	} {
+		w := e.do("POST", "/review/"+id+"/volume", body)
+		if w.Code != 400 || !strings.Contains(w.Body.String(), ErrNoVolume.Error()) {
+			t.Errorf("%s: got %d: %s", id, w.Code, w.Body)
+		}
+		if m, _ := e.st.GetSeriesMatch(id); m.State == store.MatchStateConfirmed {
+			t.Errorf("%s was confirmed as %s %s", id, m.Source, m.VolumeID)
+		}
+	}
+	if job, ok, _ := e.st.NextWritebackJob(); ok {
+		t.Errorf("queued %s for writing", job)
 	}
 }
 

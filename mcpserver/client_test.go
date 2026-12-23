@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -248,6 +249,110 @@ func TestPutQueueFailures(t *testing.T) {
 			defer srv.Close()
 			err := NewClient(srv.URL, pw).PutQueue(context.Background(), server.QueueResponse{ID: "q", Name: "One"})
 			wantMsg(t, err, c.msg, srv.URL)
+		})
+	}
+	if hit.Load() {
+		t.Error("redirect was followed")
+	}
+}
+
+func TestReview(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.RequestURI() != "/review" {
+			t.Errorf("request %s %s", r.Method, r.URL)
+		}
+		w.Write([]byte(`{"count":2,"items":[{"series_id":"b","state":"no_match"},{"series_id":"a","guess_volume_id":"10"}]}`))
+	}))
+	defer srv.Close()
+	items, err := NewClient(srv.URL, pw).Review(context.Background())
+	if err != nil || len(items) != 2 || items[0].SeriesID != "b" || items[1].GuessVolumeID != "10" {
+		t.Fatalf("items %+v err %v", items, err)
+	}
+	for name, c := range map[string]struct {
+		h   http.HandlerFunc
+		msg string
+	}{
+		"too old":      {http.NotFound, msgNoMatching},
+		"matching off": {func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(412) }, msgNoMatching},
+		"html":         {func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<html>hi</html>")) }, msgNotComics},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(c.h)
+			defer srv.Close()
+			_, err := NewClient(srv.URL, pw).Review(context.Background())
+			wantMsg(t, err, c.msg, srv.URL)
+			_, err = NewClient(srv.URL, pw).SearchMatches(context.Background(), "x")
+			wantMsg(t, err, c.msg, srv.URL)
+		})
+	}
+}
+
+func TestSearchMatches(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/review/search" || r.URL.Query().Get("q") != "Batman & Robin" {
+			t.Errorf("request %s %s", r.Method, r.URL)
+		}
+		w.Write([]byte(`[{"source":"gcd","volume_id":"7","name":"Batman and Robin","issue_count":3}]`))
+	}))
+	defer srv.Close()
+	hits, err := NewClient(srv.URL, pw).SearchMatches(context.Background(), "Batman & Robin")
+	if err != nil || len(hits) != 1 || hits[0].Source != "gcd" || hits[0].VolumeID != "7" || hits[0].IssueCount != 3 {
+		t.Fatalf("hits %+v err %v", hits, err)
+	}
+}
+
+func TestSaveMatch(t *testing.T) {
+	var got *http.Request
+	var sent []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r
+		sent, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	if err := NewClient(srv.URL, pw).SaveMatch(context.Background(), "q/1", "gcd", "221083"); err != nil {
+		t.Fatal(err)
+	}
+	if got.Method != "POST" || got.URL.EscapedPath() != "/review/q%2F1/volume" || got.Header.Get("Content-Type") != "application/json" {
+		t.Errorf("request %s %s %v", got.Method, got.URL.EscapedPath(), got.Header)
+	}
+	if u, p, ok := got.BasicAuth(); !ok || u != "lcs" || p != pw || got.Header.Get("X-Device-ID") != "claude-lcs" {
+		t.Errorf("login %q %q %v, headers %v", u, p, ok, got.Header)
+	}
+	if string(sent) != `{"source":"gcd","volume_id":"221083"}` {
+		t.Errorf("sent %s", sent)
+	}
+}
+
+func TestSaveMatchFailures(t *testing.T) {
+	var hit atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hit.Store(true) }))
+	defer other.Close()
+	answer := func(code int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(code)
+			w.Write([]byte(body))
+		}
+	}
+	for name, c := range map[string]struct {
+		h   http.HandlerFunc
+		msg string
+	}{
+		"401":           {answer(401, ""), msgPassword},
+		"400 no issues": {answer(400, `{"error":"cannot confirm a: no volume matched — use Don't match to exclude it"}`), msgNoIssues},
+		"400":           {answer(400, `{"error":"unknown or unconfigured source"}`), msgMatchRefused},
+		"404":           {answer(404, `{"error":"series not found"}`), msgNotWaiting},
+		"409":           {answer(409, `{"error":"already confirmed"}`), msgNotWaiting},
+		"412":           {answer(412, ""), msgNoMatching},
+		"302":           {func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, other.URL, 302) }, msgMatchRefused},
+		"500":           {answer(500, `{"error":"internal error"}`), msgMatchUnsure},
+		"502":           {answer(502, ""), msgMatchUnsure},
+		"cut":           {func(w http.ResponseWriter, r *http.Request) { panic(http.ErrAbortHandler) }, msgMatchUnsure},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(c.h)
+			defer srv.Close()
+			wantMsg(t, NewClient(srv.URL, pw).SaveMatch(context.Background(), "a", "comicvine", "10"), c.msg, srv.URL)
 		})
 	}
 	if hit.Load() {
