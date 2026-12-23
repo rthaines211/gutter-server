@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rthaines211/gutter-server/server"
+	"github.com/rthaines211/gutter-server/server/admin"
 )
 
 // fake is a reading server whose /sync answers come from syncFn
@@ -30,6 +32,10 @@ type fake struct {
 	queues    []server.QueueResponse
 	putDelay  time.Duration    // before a PUT is stored
 	onPut     http.HandlerFunc // answers a PUT in place of storing the queue
+	review    []admin.ReviewItem
+	hits      map[string][]admin.VolumeHit // by search words
+	saved     []string                     // "<series id> <source> <volume id>"
+	onSave    http.HandlerFunc             // answers a save in place of storing it
 	srv       *httptest.Server
 }
 
@@ -54,6 +60,10 @@ func newFake(t *testing.T, syncFn func(n int, since string) (int, string)) *fake
 		}
 		if strings.HasPrefix(r.URL.Path, "/queues") {
 			f.serveQueues(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/review") {
+			f.serveReview(w, r)
 			return
 		}
 		f.mu.Lock()
@@ -96,6 +106,35 @@ func (f *fake) serveQueues(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	f.queues = append(f.queues, q)
+}
+
+// serveReview takes a series off the waiting list on a save, as the real server does.
+func (f *fake) serveReview(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && f.onSave != nil {
+		f.onSave(w, r)
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case r.Method == http.MethodPost:
+		var in struct {
+			Source   string `json:"source"`
+			VolumeID string `json:"volume_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/review/"), "/volume")
+		f.saved = append(f.saved, id+" "+in.Source+" "+in.VolumeID)
+		f.review = slices.DeleteFunc(f.review, func(it admin.ReviewItem) bool { return it.SeriesID == id })
+		w.WriteHeader(http.StatusNoContent)
+	case r.URL.Path == "/review/search":
+		json.NewEncoder(w).Encode(append([]admin.VolumeHit{}, f.hits[r.URL.Query().Get("q")]...))
+	default:
+		json.NewEncoder(w).Encode(map[string]any{"count": len(f.review), "items": append([]admin.ReviewItem{}, f.review...)})
+	}
 }
 
 func (f *fake) calls() []string {
