@@ -2,15 +2,19 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rthaines211/gutter-server/server"
 )
 
 // fake is a reading server whose /sync answers come from syncFn
@@ -23,6 +27,8 @@ type fake struct {
 	histCode  atomic.Int32
 	histStall bool // history never answers until the caller gives up
 	hist      string
+	queues    []server.QueueResponse
+	onPut     http.HandlerFunc // answers a PUT in place of storing the queue
 	srv       *httptest.Server
 }
 
@@ -45,6 +51,10 @@ func newFake(t *testing.T, syncFn func(n int, since string) (int, string)) *fake
 			w.Write([]byte(f.hist))
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/queues") {
+			f.serveQueues(w, r)
+			return
+		}
 		f.mu.Lock()
 		f.sinces = append(f.sinces, r.URL.Query().Get("since"))
 		n := len(f.sinces)
@@ -55,6 +65,33 @@ func newFake(t *testing.T, syncFn func(n int, since string) (int, string)) *fake
 	}))
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+// serveQueues replaces a whole queue on PUT, as the real server does.
+func (f *fake) serveQueues(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut && f.onPut != nil {
+		f.onPut(w, r)
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Method == http.MethodGet {
+		json.NewEncoder(w).Encode(append([]server.QueueResponse{}, f.queues...))
+		return
+	}
+	var q server.QueueResponse
+	if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	q.ID = strings.TrimPrefix(r.URL.Path, "/queues/")
+	for i := range f.queues {
+		if f.queues[i].ID == q.ID {
+			f.queues[i] = q
+			return
+		}
+	}
+	f.queues = append(f.queues, q)
 }
 
 func (f *fake) calls() []string {
