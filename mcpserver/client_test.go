@@ -2,13 +2,17 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/rthaines211/gutter-server/server"
 )
 
 const pw = "s3cret-pw"
@@ -170,5 +174,83 @@ func TestMessagesHideLoginInAddress(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), "hunter2") || !strings.Contains(err.Error(), "the saved address") {
 			t.Fatalf("%s: %v", addr, err)
 		}
+	}
+}
+
+func TestQueues(t *testing.T) {
+	answer := func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.RequestURI() != "/queues" {
+			t.Errorf("request %s %s", r.Method, r.URL)
+		}
+		w.Write([]byte(`[{"id":"q1","name":"One","series_ids":["b","a"]},{"id":"q2","name":"Two","series_ids":[]}]`))
+	}
+	srv := httptest.NewServer(http.HandlerFunc(answer))
+	defer srv.Close()
+	qs, err := NewClient(srv.URL, pw).Queues(context.Background())
+	if err != nil || len(qs) != 2 || qs[0].Name != "One" || !reflect.DeepEqual(qs[0].SeriesIDs, []string{"b", "a"}) || qs[1].ID != "q2" {
+		t.Fatalf("queues %+v err %v", qs, err)
+	}
+	for msg, h := range map[string]http.HandlerFunc{
+		msgNoQueues:  http.NotFound,
+		msgNotComics: func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<html>hi</html>")) },
+	} {
+		srv := httptest.NewServer(h)
+		_, err := NewClient(srv.URL, pw).Queues(context.Background())
+		wantMsg(t, err, msg, srv.URL)
+		srv.Close()
+	}
+}
+
+func TestPutQueue(t *testing.T) {
+	var got *http.Request
+	var sent map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r
+		json.NewDecoder(r.Body).Decode(&sent)
+	}))
+	defer srv.Close()
+	q := server.QueueResponse{ID: "q/1", Name: "One", Icon: "star", Color: "#112233", Position: 3, SeriesIDs: []string{"b", "a"}}
+	if err := NewClient(srv.URL, pw).PutQueue(context.Background(), q); err != nil {
+		t.Fatal(err)
+	}
+	if got.Method != "PUT" || got.URL.EscapedPath() != "/queues/q%2F1" || got.Header.Get("Content-Type") != "application/json" {
+		t.Errorf("request %s %s %v", got.Method, got.URL.EscapedPath(), got.Header)
+	}
+	if u, p, ok := got.BasicAuth(); !ok || u != "lcs" || p != pw || got.Header.Get("X-Device-ID") != "claude-lcs" {
+		t.Errorf("login %q %q %v, headers %v", u, p, ok, got.Header)
+	}
+	for k, want := range map[string]any{"name": "One", "icon": "star", "color": "#112233", "position": 3.0, "series_ids": []any{"b", "a"}} {
+		if !reflect.DeepEqual(sent[k], want) {
+			t.Errorf("%s: sent %v", k, sent[k])
+		}
+	}
+}
+
+func TestPutQueueFailures(t *testing.T) {
+	var hit atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hit.Store(true) }))
+	defer other.Close()
+	status := func(code int) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }
+	}
+	for name, c := range map[string]struct {
+		h   http.HandlerFunc
+		msg string
+	}{
+		"401": {status(401), msgPassword},
+		"400": {status(400), msgRefused},
+		"302": {func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, other.URL, 302) }, msgRefused},
+		"502": {status(502), msgUnsure},
+		"cut": {func(w http.ResponseWriter, r *http.Request) { panic(http.ErrAbortHandler) }, msgUnsure},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(c.h)
+			defer srv.Close()
+			err := NewClient(srv.URL, pw).PutQueue(context.Background(), server.QueueResponse{ID: "q", Name: "One"})
+			wantMsg(t, err, c.msg, srv.URL)
+		})
+	}
+	if hit.Load() {
+		t.Error("redirect was followed")
 	}
 }

@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -29,6 +30,11 @@ func (s *Snapshot) State(issueID string) string {
 		return "finished"
 	}
 	return "in_progress"
+}
+
+// index is where a series stands in the list, or -1.
+func (s *Snapshot) index(seriesID string) int {
+	return slices.IndexFunc(s.Series, func(v server.SyncSeriesResponse) bool { return v.ID == seriesID })
 }
 
 // Library keeps a copy of the reading server's library and brings it up to

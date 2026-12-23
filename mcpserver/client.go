@@ -3,11 +3,13 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -28,9 +30,15 @@ const (
 	msgChanged     = "Your reading server changed in LCS. Quit Claude and open it again."
 	msgPassword    = "The reading server refused the password. Update it in LCS Settings."
 	msgNotComics   = "{url} answered, but it isn't a comic server."
+	msgNoSeries    = "No series with that id. Use an id from find_series."
+	msgQueuesOff   = `Turn on "Let Claude add to your queues" in LCS Settings, under Claude. Nothing was added.`
+	msgNoQueues    = "This server is too old for queues. Nothing was added."
+	msgRefused     = "The server didn't accept the change. Nothing was added."
+	msgUnsure      = "Couldn't confirm it was added. Check your queues before trying again."
 )
 
-// Client reads a reading server. It only ever sends GET requests.
+// Client talks to a reading server. PutQueue is its only call that changes
+// anything; every other one is a GET.
 type Client struct {
 	baseURL, password string
 	http              *http.Client
@@ -67,6 +75,39 @@ func (c *Client) History(ctx context.Context) ([]server.SessionHistoryEntry, err
 	return out.Sessions, nil
 }
 
+func (c *Client) Queues(ctx context.Context) ([]server.QueueResponse, error) {
+	var out []server.QueueResponse
+	err := c.get(ctx, "/queues", &out)
+	return out, err
+}
+
+// PutQueue replaces a whole queue, or makes it if the server has none with q's id.
+func (c *Client) PutQueue(ctx context.Context, q server.QueueResponse) error {
+	body, err := json.Marshal(q) // the server ignores the fields it doesn't take
+	if err != nil {
+		return UserError(msgRefused)
+	}
+	req, err := c.request(ctx, http.MethodPut, "/queues/"+url.PathEscape(q.ID), bytes.NewReader(body))
+	if err != nil {
+		return c.msg(msgNotComics)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return UserError(msgUnsure) // it may have arrived
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusOK:
+		return nil
+	case resp.StatusCode == http.StatusUnauthorized:
+		return c.msg(msgPassword)
+	case resp.StatusCode >= 500:
+		return UserError(msgUnsure)
+	}
+	return UserError(msgRefused)
+}
+
 // msg fills in the address. An address with a login, query or fragment in it
 // is not echoed, so a password typed there never reaches a message.
 func (c *Client) msg(m string) UserError {
@@ -77,14 +118,22 @@ func (c *Client) msg(m string) UserError {
 	return UserError(strings.ReplaceAll(m, "{url}", addr))
 }
 
-func (c *Client) get(ctx context.Context, pathAndQuery string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+pathAndQuery, nil)
+func (c *Client) request(ctx context.Context, method, pathAndQuery string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+pathAndQuery, body)
 	if err != nil {
-		return c.msg(msgNotComics)
+		return nil, err
 	}
 	req.SetBasicAuth("lcs", c.password)
 	req.Header.Set("X-Device-ID", "claude-lcs")
 	req.Header.Set("X-Device-Name", "Claude (LCS)")
+	return req, nil
+}
+
+func (c *Client) get(ctx context.Context, pathAndQuery string, out any) error {
+	req, err := c.request(ctx, http.MethodGet, pathAndQuery, nil)
+	if err != nil {
+		return c.msg(msgNotComics)
+	}
 	// Transport errors are never passed on: they can quote the request.
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -99,6 +148,8 @@ func (c *Client) get(ctx context.Context, pathAndQuery string, out any) error {
 		return c.msg(msgPassword)
 	case resp.StatusCode >= 500: // a proxy's 502/503 means the server is away
 		return c.msg(msgUnreachable)
+	case resp.StatusCode == http.StatusNotFound && pathAndQuery == "/queues":
+		return UserError(msgNoQueues)
 	case resp.StatusCode != http.StatusOK:
 		return c.msg(msgNotComics)
 	}
