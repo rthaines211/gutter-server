@@ -111,7 +111,7 @@ func (t *tools) server() *mcp.Server {
 		Name:        "add_to_queue",
 		Description: "Adds one series the person owns to the end of one of their queues. It changes their library, so first say which series and which queue, and call it only when they asked for it. One series per call. Give series_name exactly as reading_queues or the other tools show it, with the year in brackets when there is one: Batman (2016). Queues hold whole series, not issues. Without a queue name it uses \"From Claude\".",
 		// Not read-only, so Claude asks the person before each call.
-		Annotations: &mcp.ToolAnnotations{Title: "Add to queue", DestructiveHint: new(bool), IdempotentHint: true, OpenWorldHint: new(bool)},
+		Annotations: &mcp.ToolAnnotations{Title: "Add to queue", IdempotentHint: true, OpenWorldHint: new(bool)},
 	}, t.addToQueue)
 	return s
 }

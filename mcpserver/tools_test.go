@@ -168,6 +168,10 @@ func TestListsTools(t *testing.T) {
 		if a == nil || a.ReadOnlyHint != (tool.Name != "add_to_queue") || a.OpenWorldHint == nil || *a.OpenWorldHint {
 			t.Errorf("%s: annotations %+v", tool.Name, a)
 		}
+		// Left out means true: an app that asks only about destructive tools asks too.
+		if tool.Name == "add_to_queue" && a.DestructiveHint != nil && !*a.DestructiveHint {
+			t.Error("add_to_queue says it isn't destructive")
+		}
 	}
 }
 
